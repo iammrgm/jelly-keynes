@@ -35,10 +35,22 @@ export function vr(G) {
     const d = c ? c.def.jet || c.k === 'ufo' ? 19 : 14 : 7.5, h = (c ? 5.4 : 3.1) + (me.big > 1.3 ? 3 : 0); pos.set(me.x - Math.sin(yaw) * d, me.y + h, me.z - Math.cos(yaw) * d); pos.y = Math.max(pos.y, G.ground(pos.x, pos.z) + 1.6); if (snap || rig.position.distanceTo(pos) > 60) rig.position.copy(pos); else rig.position.lerp(pos, 1 - Math.exp(-9 * dt)); rig.rotation.y = yaw + Math.PI; rig.updateMatrixWorld(true); cam.getWorldDirection(dir); if (!c || c.k === 'ufo') G.yaw = Math.atan2(dir.x, dir.z); else G.yaw = yaw;
     const e = open(); hud.m.visible = !e && G.mode === 'play'; board.m.visible = !!e; if (e) { if (!board.up) { board.up = true; const a = Math.atan2(dir.x, dir.z) - yaw - Math.PI; board.m.position.set(Math.sin(a) * 2.6, cam.position.y - .1, Math.cos(a) * 2.6); board.m.rotation.y = a + Math.PI; } } else { board.up = false; sheet = ''; } T2 += dt; if (T2 > .12 || fresh) { T2 = 0; fresh = false; e ? drawBoard(e) : drawHud(); }
   } let T2 = 0;
+  // why the headset said no, in plain words, with its own name for it so it can be reported
+  const HELP = $('vrText').textContent, WHY = { NotAllowedError: 'The headset did not give permission. Tap the button again, and choose Allow or Enter if it asks.', SecurityError: 'The browser is blocking VR for this page. Open the game in the Quest browser itself, not inside another app.', InvalidStateError: 'The headset thinks another VR page is still open. Close other tabs and VR apps, then try again.', NotSupportedError: 'This browser says it cannot do VR. Open the game in the Quest browser on the headset.' };
+  let asking = false; const failed = e => { const n = e?.name || 'Error'; $('vrText').hidden = false; $('vrText').textContent = `${WHY[n] || 'VR did not start. Close other tabs, reload this page and try again.'} (${n}${WHY[n] ? '' : ': ' + String(e?.message || '').slice(0, 90)})`; offer(); };
+  // the Quest browser can also show its own VR button by the web address: a second way in if ours is refused
+  const offer = () => { try { navigator.xr.offerSession?.('immersive-vr', { optionalFeatures: ['local-floor'] }).then(s => session ? s.end() : enter(s)).catch(() => {}); } catch {} };
   async function start() {
-    if (session) return session.end(); G.audioOn(); try { session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }); } catch { $('vrText').textContent = 'The headset did not start VR. Try tapping the button again.'; return; }
-    renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local'); renderer.xr.setFramebufferScaleFactor(1); renderer.xr.setFoveation(1); renderer.shadowMap.enabled = false; G.sun.castShadow = false; rig.add(cam); cam.position.set(0, 0, 0); cam.quaternion.identity(); yaw = G.yaw; fresh = true; was = {}; await renderer.xr.setSession(session); $('goVr').textContent = 'Stop VR';
-    session.addEventListener('visibilitychange', () => { if (session?.visibilityState === 'hidden') G.pause(); }); session.addEventListener('end', () => { session = null; renderer.xr.enabled = false; scene.add(cam); hud.m.visible = board.m.visible = false; renderer.shadowMap.enabled = true; G.sun.castShadow = true; keys.x = keys.y = 0; keys.fire = keys.jump = false; $('goVr').textContent = 'Play in VR'; G.resize(); G.look(G.yaw); if (G.mode === 'play') G.pause(); }); if (G.mode === 'menu') $('play').click();
+    if (session) return session.end(); if (asking) return; asking = true; let s;      // a double tap must not ask twice
+    try { s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }); } catch (e) { return failed(e); } finally { asking = false; }
+    if (session) return; await enter(s);
+  }
+  async function enter(s) {
+    session = s; G.audioOn();
+    session.addEventListener('visibilitychange', () => { if (session?.visibilityState === 'hidden') G.pause(); }); session.addEventListener('end', () => { session = null; renderer.xr.enabled = false; scene.add(cam); hud.m.visible = board.m.visible = false; renderer.shadowMap.enabled = true; G.sun.castShadow = true; keys.x = keys.y = 0; keys.fire = keys.jump = false; $('goVr').textContent = 'Play in VR'; G.resize(); G.look(G.yaw); if (G.mode === 'play') G.pause(); });
+    renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local'); renderer.xr.setFramebufferScaleFactor(1); renderer.xr.setFoveation(1); renderer.shadowMap.enabled = false; G.sun.castShadow = false; rig.add(cam); cam.position.set(0, 0, 0); cam.quaternion.identity(); yaw = G.yaw; fresh = true; was = {}; 
+    try { await renderer.xr.setSession(session); } catch (e) { failed(e); try { await s.end(); } catch {} return; }
+    $('goVr').textContent = 'Stop VR'; $('vrText').textContent = HELP; if (G.mode === 'menu') $('play').click();
   }
   navigator.xr?.isSessionSupported?.('immersive-vr').then(ok => { $('goVr').hidden = $('vrText').hidden = !ok; }).catch(() => {}); $('goVr').onclick = start;
   return { get on() { return !!session && renderer.xr.isPresenting; }, input, view, start, rig, hud, board, get pick() { return pick; }, set pick(v) { pick = v; } };
