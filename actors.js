@@ -103,7 +103,7 @@ function fighter(main, dark, trim) {
   const fire = group(0, 0, 0, body); for (const s of [-1, 1]) for (const [q, c, l] of [[.38, '#ff8a00', 3], [.22, '#fff1a8', 2]]) { const f = new THREE.Mesh(tube(q, .02, l, 10).rotateX(Math.PI / 2).translate(0, 0, -l / 2), new THREE.MeshBasicMaterial({ color: c })); f.position.set(s * .5, 1.65, -5.7); fire.add(f); } fire.visible = false;
   return { g, body, fire, wheels: [], r: 3, h: 4.4, seat: [0, 1.45, 1.4], muzzle: [0, 1.5, 6], jet: true };
 }
-export const makeVehicle = { bus, cake, rocket, ufo, jet: () => fighter('#c9d2dc', '#8b98a8', '#e8332a'), jet2: () => fighter('#39405a', '#262b40', '#b6ff3c') };
+export const makeVehicle = { bus, cake, rocket, ufo, jet: () => fighter('#c9d2dc', '#8b98a8', '#e8332a'), jet2: () => fighter('#39405a', '#262b40', '#b6ff3c'), jet3: () => fighter('#ffc21f', '#d98a00', '#3a7bff') };
 
 // ---- The alien fleet ----
 export function makeSaucer() { const g = group(), c = COLOURS.ufo; g.add(merge([part(ball(2.6, 22, 10).scale(1, .26, 1), c), part(ball(1.1, 16, 10), '#d5fbff', 0, .5, 0), part(tube(.7, .4, .5, 14), '#2f7f25', 0, -.7, 0), ...[...Array(8)].map((_, i) => part(ball(.17, 8, 6), '#ff5a8a', Math.sin(i * .785) * 2.1, .4, Math.cos(i * .785) * 2.1))])); return g; }

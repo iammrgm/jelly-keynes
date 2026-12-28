@@ -43,6 +43,7 @@ export const VEHICLES = {
   ufo:    { name: 'UFO',          speed: 27, turn: 2.4, fire: 'BEAM' },
   jet:    { name: 'Fighter jet',  speed: 62, turn: 1.5, fire: 'MEGA LASER' },
   jet2:   { name: 'Shadow jet',   speed: 68, turn: 1.7, fire: 'MEGA LASER' },
+  jet3:   { name: 'Golden jet',   speed: 65, turn: 1.6, fire: 'MEGA LASER' },
 };
 
 export const ALIENS = { howMany: 10, speed: 3.6, coins: 3 };
