@@ -23,17 +23,26 @@ export function part(geo, colour, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
   return g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')).setPosition(x, y, z));
 }
+export const GMAT = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffc766', emissiveIntensity: 0 });   // windows: these light up at night
 export const merge = (parts, mat = VMAT) => { const m = new THREE.Mesh(mergeGeometries(parts), mat); m.castShadow = true; m.receiveShadow = true; return m; };
 
 let seed = 11; export const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-export const EDGE = { x0: -225, x1: 392, z0: -152, z1: 212 };
-export const ROADS = { v: [-130, -45, 55, 140], h: [-100, 0, 100], x0: -160, x1: 165, hx1: [165, 165, 312], z0: -140, z1: 125 };
+export const EDGE = { x0: -225, x1: 392, z0: -292, z1: 212 };
+export const ROADS = { v: [-130, -45, 55, 140], h: [-200, -100, 0, 100], x0: -160, x1: 165, hx1: [165, 165, 165, 312], z0: -240, z1: 125 };
 export const CANAL = { x: 156.5, w: 3 };
 export const LAKE = { x: 212, z: -20, rx: 42, rz: 52 };
 export const HILL = { x: 98, z: -50, r: 30, h: 6 };
 export const POS = {
   station: [-176, 0], cows: [-182, -98], centre: [5, -50], point: [-12, 48], xscape: [98, 52], pyramid: [98, -50], pagoda: [205, -112], stadium: [85, 165], bletchley: [-70, 160], airfield: [326, 20],
+  gullivers: [97, -150], windmill: [-88, -150], rose: [5, -168], buszy: [5, -132], theatre: [29, 50], trees: [200, -188], university: [325, 168], museum: [-190, -214],
 };
+// Places where no random tree or house may grow: x, z, half width, half depth
+const KEEP = [[97, -150, 29, 40], [-88, -150, 22, 26], [5, -150, 30, 36], [29, 50, 15, 24], [200, -188, 26, 34], [325, 168, 40, 28], [-190, -214, 30, 26], [-70, 182, 30, 14], [98, 80, 14, 9]];
+export const BOUNCE = [];                                   // trampolines: x, z, radius
+export const LAMPS = [];                                    // where the street lights shine at night
+export const SNOW = { x: 98, z: 24, r: 34 };                // it always snows by Xscape
+// the rollercoaster track: goes round Gulliver's Land
+export const COASTER = new THREE.CatmullRomCurve3([[78, 2.5, -138], [78, 3, -150], [78, 9, -162], [80, 17, -174], [88, 19, -181], [96, 10, -181], [104, 5, -180], [112, 11, -180], [118, 14, -172], [116, 6, -162], [118, 3.5, -152], [117, 9, -142], [110, 12, -134], [102, 6, -133], [94, 3, -136], [88, 5, -131], [82, 3, -131]].map(p => new THREE.Vector3(...p)), true, 'centripetal');
 export const solids = [];                                   // boxes nobody can walk through: x0,x1,z0,z1,h
 export const inLake = (x, z) => (Math.abs(x - CANAL.x) < CANAL.w && !ROADS.h.some(q => Math.abs(q - z) < 11.5)) || ((x - LAKE.x) / LAKE.rx) ** 2 + ((z - LAKE.z) / LAKE.rz) ** 2 < 1;
 export const hill = (x, z) => { const d = Math.hypot(x - HILL.x, z - HILL.z) / HILL.r; return d < 1 ? HILL.h * (.5 + .5 * Math.cos(d * Math.PI)) : 0; };
@@ -61,13 +70,13 @@ function sign(scene, text, x, y, z, w, h, ry, bg, fg = '#fff') {
 
 export function buildWorld(scene, models) {
   let water;
-  const flat = [], up = [];                                 // painted ground, and everything that stands up
+  const flat = [], up = [], panes = [], moving = [];                                 // painted ground, and everything that stands up
   const plane = (w, d, col, x, y, z) => flat.push(part(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), col, x, y, z));
   const disc = (r, col, x, y, z, n = 28) => flat.push(part(new THREE.CircleGeometry(r, n).rotateX(-Math.PI / 2), col, x, y, z));
   const box = (w, h, d, col, x, y, z, solid = true) => { up.push(part(new THREE.BoxGeometry(w, h, d), col, x, y + h / 2, z)); if (solid) solids.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + h }); };
   const cyl = (a, b, h, col, x, y, z, n = 14) => up.push(part(new THREE.CylinderGeometry(a, b, h, n), col, x, y + h / 2, z));
   const beam = (a, b, r, col) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), 6); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); up.push(part(g, col, ...A.add(B).multiplyScalar(.5).toArray())); };
-  const bands = (w, h, d, x, z, col, glass, step = 3.2) => { box(w, h, d, col, x, 0, z); for (let y = 1.4; y < h - 1; y += step) box(w + .2, 1.9, d + .2, glass, x, y, z, false);
+  const bands = (w, h, d, x, z, col, glass, step = 3.2) => { box(w, h, d, col, x, 0, z); for (let y = 1.4; y < h - 1; y += step) panes.push(part(new THREE.BoxGeometry(w + .2, 1.9, d + .2), glass, x, y + .95, z));
     for (let q = -w / 2 + 2; q < w / 2; q += 3.6) box(.28, h, d + .5, col, x + q, 0, z, false); for (let q = -d / 2 + 2; q < d / 2; q += 3.6) box(w + .5, h, .28, col, x, 0, z + q, false);
     box(w + .7, .6, d + .7, col, x, h - .3, z, false); if (w > 14 && d > 8) { box(4, 1.6, 3, '#aeb6bd', x - w * .2, h, z, false); box(2.4, 1, 2.4, '#8e979f', x + w * .22, h, z + 1, false); }
     skirt(w, d, x, z); };
@@ -78,11 +87,12 @@ export function buildWorld(scene, models) {
   const { v, h, x0, x1, hx1, z0, z1 } = ROADS, D = z1 - z0, KERB = '#dcd8cc';
   h.forEach((z, i) => { const L = hx1[i] - x0, m = (hx1[i] + x0) / 2; for (const s of [-1, 1]) { plane(L, 3, COLOURS.redway, m, .085, z + s * 9.5); plane(L, .5, KERB, m, .12, z + s * 5.6); } plane(L, 11, COLOURS.road, m, .1, z); });
   for (const x of v) { for (const s of [-1, 1]) { plane(3, D, COLOURS.redway, x + s * 9.5, .09, (z0 + z1) / 2); if (s) plane(.5, D, KERB, x + s * 5.6, .125, (z0 + z1) / 2); } plane(11, D, COLOURS.road, x, .11, (z0 + z1) / 2); }
-  for (let i = 0; i < 3; i++) for (let z = h[i], x = x0 + 4; x < hx1[i]; x += 8) if (!v.some(q => Math.abs(q - x) < 16)) plane(3.4, .3, '#fff', x, .15, z);
+  for (let i = 0; i < h.length; i++) for (let z = h[i], x = x0 + 4; x < hx1[i]; x += 8) if (!v.some(q => Math.abs(q - x) < 16)) plane(3.4, .3, '#fff', x, .15, z);
   for (const x of v) for (let z = z0 + 4; z < z1; z += 8) if (!h.some(q => Math.abs(q - z) < 16)) plane(.3, 3.4, '#fff', x, .15, z);
   for (const x of v) for (const z of h) {
     disc(16.1, KERB, x, .13, z, 40); disc(15.5, COLOURS.road, x, .14, z, 40);
-    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let k = -4; k <= 4; k += 2) plane(a ? 2.6 : 1, a ? 1 : 2.6, '#f4f4f0', x + a * 20 + b * k, .16, z + b * 20 + a * k);   // zebra crossings up.push(part(new THREE.CylinderGeometry(6.6, 7, .35, 28), '#e9e6da', x, .17, z)); up.push(part(new THREE.CylinderGeometry(6, 6, .5, 28), '#6dbb55', x, .25, z));
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let k = -4; k <= 4; k += 2) plane(a ? 2.6 : 1, a ? 1 : 2.6, '#f4f4f0', x + a * 20 + b * k, .16, z + b * 20 + a * k);   // zebra crossings
+    up.push(part(new THREE.CylinderGeometry(6.6, 7, .35, 28), '#e9e6da', x, .17, z)); up.push(part(new THREE.CylinderGeometry(6, 6, .5, 28), '#6dbb55', x, .25, z));
     for (let k = 0; k < 10; k++) { const a = k * .628; cyl(.35, .35, .5, ['#ff5a8a', '#ffd23f', '#ffffff'][k % 3], x + Math.cos(a) * 4.3, .4, z + Math.sin(a) * 4.3, 6); }
   }
 
@@ -163,23 +173,75 @@ export function buildWorld(scene, models) {
   cyl(2.6, 3.4, 13, '#f1efe8', 306, 0, 4, 12); cyl(5, 4, 3.4, '#2f4a5c', 306, 13, 4, 12); cyl(5.4, 5.4, .6, '#e8332a', 306, 16.4, 4, 12); cyl(.1, .1, 5, '#fff', 306, 17, 4, 6); solids.push({ x0: 303, x1: 309, z0: 1, z1: 7, h: 13 }); skirt(7, 7, 306, 4);
   sign(scene, 'Cranfield Airport', 322.4, 8.3, 75, 14, 2.2, Math.PI / 2, '#1f2540');
 
+  // ---- extra detail on the older landmarks ----
+  const drum = (r, len, col, x, y, z, alongX) => up.push(part(new THREE.CylinderGeometry(r, r, len, 22).rotateX(Math.PI / 2).rotateY(alongX ? Math.PI / 2 : 0), col, x, y, z));
+  for (const x of [-22, 5, 32]) for (const s of [-1, 1]) { const q = -50 + s * 23.5; box(9, .5, 7, '#23272f', x, 5.2, q, false); box(6, .3, 4.4, '#9fd0e4', x, 5.7, q, false); for (const a of [-4, 4]) for (const b of [-3, 3]) box(.35, 5.2, .35, '#23272f', x + a, 0, q + b, false); }   // the black porches outside centre:mk
+  drum(5.5, 26, '#8fc4dc', 5, 8.6, -50, true); for (let x = -8; x <= 18; x += 5.2) up.push(part(new THREE.TorusGeometry(5.6, .18, 5, 24).rotateY(Math.PI / 2), '#ffffff', x, 8.6, -50));
+  for (const x of [-26, -14, 24, 36]) for (const z of [-26, -74]) { box(2.6, .7, 2.6, '#cfc6b2', x, 0, z, false); up.push(part(new THREE.SphereGeometry(1.5, 10, 7), '#4aa653', x, 2.1, z)); }
+  box(9, 24, 9, '#5b2a86', ex, 0, 80); panes.push(part(new THREE.BoxGeometry(3.4, 18, 9.3), '#b79be0', ex, 13, 80)); drum(1.6, 9.4, '#ffcf1f', ex, 25, 80, false); sign(scene, 'SKY DIVE', ex, 4, 75.3, 7, 1.8, Math.PI, '#5b2a86');   // indoor sky diving next to Xscape
+  disc(24, '#f4fbff', SNOW.x, .155, SNOW.z + 3, 32); for (const [x, z] of [[84, 27], [113, 27], [88, 19]]) { up.push(part(new THREE.SphereGeometry(1.1, 12, 9), '#ffffff', x, .9, z), part(new THREE.SphereGeometry(.8, 12, 9), '#ffffff', x, 2.4, z), part(new THREE.SphereGeometry(.55, 12, 9), '#ffffff', x, 3.5, z), part(new THREE.ConeGeometry(.12, .7, 6).rotateX(-Math.PI / 2), '#ff8a1f', x, 3.5, z - .8), part(new THREE.CylinderGeometry(.4, .4, .5, 12), '#22242e', x, 4.2, z)); }
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { cyl(.3, .45, 21, '#cfd6de', sx + a * 43, 0, sz + b * 31, 8); box(4.4, 2.6, .5, '#fdf7dc', sx + a * 43, 20.5, sz + b * 31, false); }
+  for (const x of [-18, 0, 18]) { box(13, 3.4, 6, '#5f7f63', bx + x, 0, bz + 21); up.push(part(new THREE.CylinderGeometry(.01, 4.6, 2.2, 4).rotateY(Math.PI / 4).scale(2, 1, 1), '#4c5560', bx + x, 4.5, bz + 21)); for (const q of [-4, 0, 4]) panes.push(part(new THREE.BoxGeometry(1.6, 1.2, .2), '#cfe3ea', bx + x + q, 1.9, bz + 17.9)); }
+  // the railway: a train rushes past the station
+  { const len = EDGE.z1 - EDGE.z0 + 60, m = (EDGE.z1 + EDGE.z0) / 2; plane(5.4, len, '#9a9184', -219, .055, m); for (const s of [-1, 1]) box(.16, .22, len, '#7b828e', -219 + s * .8, .06, m, false); for (let z = EDGE.z0; z < EDGE.z1; z += 3) plane(2.8, .7, '#6d5a49', -219, .07, z);
+    const train = new THREE.Group(); [0, 1, 2, 3].forEach(i => { const c = i % 3 ? '#3f4a63' : '#2f8f4e', l = [part(new THREE.BoxGeometry(2.7, 2.7, 13), c, 0, 1.9, i * 13.8), part(new THREE.BoxGeometry(2.8, .9, 11.6), '#cfeaf5', 0, 2.4, i * 13.8), part(new THREE.BoxGeometry(2.3, .4, 12.6), '#e8edf0', 0, 3.4, i * 13.8)]; if (i % 3 === 0) l.push(part(new THREE.BoxGeometry(2.72, 1.3, .3), '#ffd23f', 0, 1.3, i * 13.8 + (i ? 6.5 : -6.5))); train.add(merge(l)); }); train.position.set(-219, 0, -900); scene.add(train);
+    moving.push(t => { const q = (t % 34) / 34; train.position.z = EDGE.z1 + 260 - q * 1050; train.visible = train.position.z > EDGE.z0 - 120 && train.position.z < EDGE.z1 + 90; }); moving.train = train; }
+
+  // ---- Gulliver's Land: castle gate, big wheel, rollercoaster and trampolines ----
+  { const [x, z] = POS.gullivers; plane(52, 70, '#f0d9a8', x, .05, z); for (let i = 0; i < 6; i++) plane(5, 5, i % 2 ? '#ff9fb5' : '#8fd8f5', x - 8 + i * 5, .08, z + 24);
+    for (const s of [-1, 1]) { const q = x + s * 9; cyl(3, 3.3, 11, '#e9c7e8', q, 0, -116, 14); solids.push({ x0: q - 3, x1: q + 3, z0: -119, z1: -113, h: 11 }); up.push(part(new THREE.ConeGeometry(3.9, 6, 14), s > 0 ? '#ff5a8a' : '#3a86ff', q, 14, -116)); cyl(.08, .08, 2.4, '#fff', q, 16.6, -116, 6); box(1.4, .8, .1, '#ffd23f', q + .7, 18.2, -116, false); box(11, 5, 1.6, '#f3ddf2', x + s * 17.5, 0, -116); for (let k = -4; k <= 4; k += 2) box(1.1, 1, 1.6, '#f3ddf2', x + s * 17.5 + k, 5, -116, false); }
+    box(13, 2.8, 1.4, '#e9c7e8', x, 7.4, -116, false); sign(scene, "GULLIVER'S LAND", x, 8.8, -115.2, 13, 2.3, 0, '#d6246e');
+    const wheel = new THREE.Group(), wl = []; for (const s of [-1, 1]) { wl.push(part(new THREE.TorusGeometry(10, .22, 6, 36), '#ffffff', 0, 0, s * 1.1)); for (let i = 0; i < 6; i++) wl.push(part(new THREE.BoxGeometry(20, .25, .25), '#ff8fb1', 0, 0, s * 1.1, 0, 0, i * Math.PI / 6)); } wheel.add(merge(wl)); const pods = []; for (let i = 0; i < 12; i++) { const c = ['#ff5a5f', '#ffd23f', '#2ec4b6', '#3a86ff', '#b15cff', '#ff9f1c'][i % 6], p = merge([part(new THREE.CylinderGeometry(1.2, .9, 1.3, 10), c, 0, -1.6, 0), part(new THREE.ConeGeometry(1.4, .8, 10), '#ffffff', 0, .1, 0), part(new THREE.CylinderGeometry(.08, .08, 1.4, 5), '#fff', 0, -.6, 0)]); wheel.add(p); pods.push(p); }
+    wheel.position.set(x, 12.6, z - 12); scene.add(wheel); for (const s of [-1, 1]) for (const q of [-1, 1]) beam([x + s * 6, 0, z - 12 + q * 2.4], [x, 12.6, z - 12 + q * 2], .3, '#5b6ee1'); solids.push({ x0: x - 6.5, x1: x + 6.5, z0: z - 14.6, z1: z - 9.4, h: 3 });
+    moving.push(t => { wheel.rotation.z = t * .16; pods.forEach((p, i) => { const a = i / 12 * Math.PI * 2; p.position.set(Math.cos(a) * 10, Math.sin(a) * 10, 0); p.rotation.z = -wheel.rotation.z; }); });
+    const N = 150, P = []; for (let i = 0; i <= N; i++) P.push(COASTER.getPointAt(i / N % 1)); for (let i = 0; i < N; i++) { const a = P[i], b = P[i + 1], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, ox = -dz / l * .7, oz = dx / l * .7; for (const s of [-1, 1]) beam([a.x + ox * s, a.y, a.z + oz * s], [b.x + ox * s, b.y, b.z + oz * s], .13, '#e8332a'); if (i % 2 === 0) beam([a.x - ox, a.y - .1, a.z - oz], [a.x + ox, a.y - .1, a.z + oz], .1, '#ffd23f'); if (i % 6 === 0) beam([a.x, 0, a.z], [a.x, a.y - .1, a.z], .2, '#ffffff'); }
+    [[90, -143, '#35c9f0'], [98, -143, '#ff5a8a'], [106, -143, '#b6ff3c'], [98, -152, '#ffd23f']].forEach(([a, b, c]) => { cyl(2.9, 2.9, .7, '#3b4252', a, 0, b, 20); cyl(2.4, 2.4, .1, c, a, .7, b, 20); solids.push({ x0: a - 2.5, x1: a + 2.5, z0: b - 2.5, z1: b + 2.5, h: .55 }); BOUNCE.push([a, b, 2.9]); }); }
+
+  // ---- Bradwell Windmill ----
+  { const [x, z] = POS.windmill; plane(30, 34, '#d9c98f', x, .05, z); cyl(3.6, 5, 13, '#e6d9bd', x, 0, z, 16); solids.push({ x0: x - 4.4, x1: x + 4.4, z0: z - 4.4, z1: z + 4.4, h: 13 }); up.push(part(new THREE.SphereGeometry(3.8, 16, 9, 0, 7, 0, Math.PI / 2), '#3b4252', x, 13, z)); for (const y of [3, 7, 10.4]) panes.push(part(new THREE.BoxGeometry(1.1, 1.4, .5), '#cfe3ea', x, y, z + 4.6 - y * .1)); box(1.8, 3, .5, '#7a4a2e', x + 2.4, 0, z + 4.2, false);
+    const sails = new THREE.Group(), l = [part(new THREE.CylinderGeometry(.5, .5, 1.6, 10).rotateX(Math.PI / 2), '#5a3f2a')]; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, g = []; g.push(part(new THREE.BoxGeometry(.3, 10, .3), '#5a3f2a', 0, 5, 0), part(new THREE.BoxGeometry(2, 7.4, .12), '#fffaf0', .9, 6, 0)); for (let k = 3; k < 10; k += 1.4) g.push(part(new THREE.BoxGeometry(2.2, .14, .2), '#8a6a48', .9, k, 0)); for (const q of g) l.push(q.applyMatrix4(new THREE.Matrix4().makeRotationZ(a))); } sails.add(merge(l)); sails.position.set(x, 13.2, z + 5); scene.add(sails); moving.push(t => { sails.rotation.z = -t * .5; });
+    for (let i = 0; i < 12; i++) up.push(part(new THREE.CylinderGeometry(1, 1, 1.5, 12).rotateZ(Math.PI / 2), '#e9c75a', x - 14 + (i % 4) * 2.6, 1, z + 13 + Math.floor(i / 4) * 2.6 - 3)); sign(scene, 'Bradwell Windmill', x + 11, 2.4, z + 12, 7, 1.4, 0, '#5a3f2a'); }
+
+  // ---- The MK Rose: a ring of tall stone pillars, and the Buszy skate park ----
+  { const [x, z] = POS.rose; disc(17, '#d9d3c5', x, .06, z, 36); disc(14, '#8fcf78', x, .08, z, 36); disc(5, '#d9d3c5', x, .1, z); for (let i = 0; i < 40; i++) { const a = i / 40 * 6.2832, r = i % 2 ? 12.5 : 9.5, hh = 2.6 + (i * 7 % 5) * .3; box(.7, hh, .7, i % 5 ? '#e7e2d6' : '#c9b79c', x + Math.cos(a) * r, 0, z + Math.sin(a) * r, false); }
+    const [a, b] = POS.buszy; plane(54, 26, '#b9bec8', a, .055, b); box(46, .8, 9, '#e8edf0', a, 6.4, b + 8, false); for (let q = -20; q <= 20; q += 10) cyl(.4, .4, 6.4, '#c8102e', a + q, 0, b + 8, 10); sign(scene, 'THE BUSZY', a, 6.8, b + 12.6, 16, 1.7, 0, '#c8102e');
+    for (const [q, w, col] of [[-19, 7, '#ff9f1c'], [-4, 9, '#2ec4b6'], [12, 8, '#b15cff']]) for (let k = 0; k < 7; k++) { const hh = .28 * (k < 4 ? k + 1 : 7 - k); box(w / 7 + .02, hh, 7, k === 3 ? '#fff' : col, a + q + (k - 3) * w / 7, 0, b - 5); } box(8, .5, .5, '#5b6ee1', a + 22, 0, b - 3); box(8, .5, .5, '#ffd23f', a - 10, 0, b + 2); }
+
+  // ---- Milton Keynes Theatre: glass front under a big wavy roof ----
+  { const [x, z] = POS.theatre; plane(28, 46, '#d9d3c5', x, .052, z); box(20, 10, 26, '#e8a33d', x, 0, z + 5); box(14, 17, 13, '#c9632f', x, 0, z + 11); box(20, 9, 9, '#f2f4f5', x, 0, z - 12.5); for (let q = -8; q <= 8; q += 4) panes.push(part(new THREE.BoxGeometry(3.4, 7.4, .3), '#8fd0ea', x + q, 4.4, z - 17.1)); for (let k = 0; k < 14; k++) box(26, .5, 2.7, k % 2 ? '#ffffff' : '#dfe6ec', x, 10.4 + Math.sin(k * .62) * 1.4, z - 19 + k * 2.5, false); for (const q of [-11, 11]) cyl(.35, .35, 10.5, '#fff', x + q, 0, z - 18.5); sign(scene, 'THEATRE', x, 9.2, z - 17.3, 12, 1.8, Math.PI, '#7a1f4a'); }
+
+  // ---- The Tree Cathedral: trees planted in the shape of a church ----
+  { const [x, z] = POS.trees, tree = (a, b, s, c) => { cyl(.35, .5, 5 * s, '#7a5a3c', a, 0, b, 7); up.push(part(new THREE.SphereGeometry(2.6 * s, 10, 8).scale(1, 1.5, 1), c, a, 7.2 * s, b)); solids.push({ x0: a - .5, x1: a + .5, z0: b - .5, z1: b + .5, h: 9 }); }; plane(9, 58, '#e3d3a0', x, .055, z); plane(38, 9, '#e3d3a0', x, .056, z - 8);
+    for (let k = -28; k <= 28; k += 7) if (Math.abs(k + 8) > 5) for (const s of [-1, 1]) tree(x + s * 7, z + k, 1, '#3f9a54'); for (const s of [-1, 1]) for (const k of [-13.5, -2.5]) for (const q of [13, 19]) tree(x + s * q, z + k, .9, '#5fb653'); for (const s of [-1, 0, 1]) tree(x + s * 5, z - 32 - (s ? 0 : 2), 1.25, '#2f7f46'); for (const k of [10, 16, 22]) for (const s of [-1, 1]) box(1.6, .5, .7, '#a8703f', x + s * 2.6, 0, z + k, false); }
+
+  // ---- The Open University ----
+  { const [x, z] = POS.university; plane(74, 50, '#cfd8c4', x, .05, z); bands(26, 12, 14, x - 20, z + 8, '#d9a06a', '#3f5f7d'); bands(20, 18, 14, x + 12, z + 12, '#e8edf0', '#4f7f9f'); box(18, 6, 11, '#f4efe2', x - 4, 0, z - 12); for (let q = -7; q <= 7; q += 3.5) { cyl(.35, .35, 5, '#fff', x - 4 + q, 0, z - 19, 10); panes.push(part(new THREE.BoxGeometry(1.4, 1.8, .2), '#cfe3ea', x - 4 + q, 3, z - 17.6)); } box(20, 1, 14, '#5c6470', x - 4, 6, z - 12.5, false); drum(3.4, .6, '#1f5fa8', x + 27, 6, z - 6, false); drum(2, .7, '#ffffff', x + 27, 6, z - 6, false); cyl(.4, .5, 3, '#1f5fa8', x + 27, 0, z - 6); sign(scene, 'The Open University', x - 4, 5.4, z - 18.4, 12, 1.4, Math.PI, '#1f5fa8'); }
+
+  // ---- Milton Keynes Museum: an old farm, with a tractor and a red phone box ----
+  { const [x, z] = POS.museum; plane(56, 46, '#d6c493', x, .05, z); box(24, 6, 9, '#b5533c', x, 0, z - 10); up.push(part(new THREE.CylinderGeometry(.01, 7.6, 4, 4).rotateY(Math.PI / 4).scale(2.2, 1, .9), '#7a4436', x, 8, z - 10)); box(9, 7, 18, '#9c4632', x - 18, 0, z + 6); up.push(part(new THREE.CylinderGeometry(.01, 7.6, 4, 4).rotateY(Math.PI / 4).scale(.9, 1, 1.8), '#5a3f2a', x - 18, 9, z + 6)); box(.3, 5, 5, '#3f8f4b', x - 13.4, 0, z + 6, false); for (const q of [-9, -4, 4, 9]) panes.push(part(new THREE.BoxGeometry(1.7, 1.8, .2), '#cfe3ea', x + q, 3.2, z - 5.4));
+    for (const q of [8, 12]) { box(1.5, 3.4, 1.5, '#d8131f', x + q, 0, z + 4); panes.push(part(new THREE.BoxGeometry(1.56, 2, 1), '#e9f6fb', x + q, 1.8, z + 4)); } box(1.6, 1.3, 4, '#2f8f4e', x + 2, .9, z + 12); box(1.7, 1.6, 1.4, '#2f8f4e', x + 2, 1.9, z + 11, false); for (const s of [-1, 1]) { drum(1.2, .5, '#22242e', x + 2 + s * 1.1, 1.2, z + 11, true); drum(.7, .4, '#22242e', x + 2 + s * 1, .7, z + 13.6, true); drum(.5, .6, '#ffd23f', x + 2 + s * 1.1, 1.2, z + 11, true); } sign(scene, 'Milton Keynes Museum', x, 4.9, z - 5.3, 13, 1.4, 0, '#2f5d46'); }
+
+  // ---- sailing boats on Willen Lake ----
+  { const boats = ['#ff5a5f', '#ffd23f', '#3a86ff', '#ffffff'].map((c, i) => { const g = new THREE.Group(), sail = new THREE.ExtrudeGeometry(new THREE.Shape([[0, 0], [0, 6], [3, .4]].map(p => new THREE.Vector2(...p))), { depth: .08, bevelEnabled: false }); g.add(merge([part(new THREE.SphereGeometry(1, 12, 8).scale(1.1, .6, 2.6), '#f4efe2', 0, .3, 0), part(new THREE.CylinderGeometry(.07, .07, 6.6, 6), '#8a6a48', 0, 3.6, .3), part(sail, c, 0, 1.1, .3, 0, Math.PI / 2, 0)])); scene.add(g); return g; });
+    moving.push(t => boats.forEach((g, i) => { const a = t * (.06 + i * .012) * (i % 2 ? -1 : 1) + i * 1.7, f = .5 + (i % 3) * .14; g.position.set(LAKE.x + Math.cos(a) * LAKE.rx * f, .1 + Math.sin(t * 1.6 + i) * .08, LAKE.z + Math.sin(a) * LAKE.rz * f); g.rotation.y = -a + (i % 2 ? Math.PI : 0); g.rotation.z = Math.sin(t * 1.2 + i) * .07; })); }
+
   // ---- lamp posts, benches, hedges and bus stops ----
-  const lamp = (x, z, a) => { cyl(.1, .15, 6, '#77808c', x, 0, z, 6); box(a ? .16 : 1.8, .14, a ? 1.8 : .16, '#77808c', x + (a ? 0 : -Math.sign(x - v.reduce((p, q) => Math.abs(q - x) < Math.abs(p - x) ? q : p)) * .8), 6, z + (a || 0) * .8, false); };
+  const lamp = (x, z, a) => { LAMPS.push([x, z]); cyl(.1, .15, 6, '#77808c', x, 0, z, 6); box(a ? .16 : 1.8, .14, a ? 1.8 : .16, '#77808c', x + (a ? 0 : -Math.sign(x - v.reduce((p, q) => Math.abs(q - x) < Math.abs(p - x) ? q : p)) * .8), 6, z + (a || 0) * .8, false); };
   const junction = (x, z) => v.some(q => Math.abs(q - x) < 19) && h.some(q => Math.abs(q - z) < 19);
   h.forEach((z, i) => { for (let x = x0 + 6, k = 0; x < hx1[i]; x += 23, k++) { const s = k % 2 ? 1 : -1; if (!junction(x, z) && Math.abs(x - CANAL.x) > 6) lamp(x, z + s * 7, -s); } });
   v.forEach(x => { for (let z = z0 + 6, k = 0; z < z1; z += 23, k++) { const s = k % 2 ? 1 : -1; if (!junction(x, z)) lamp(x + s * 7, z, 0); } });
-  for (const [x, z] of [[-172, -14], [-172, 14], [-24, -29], [34, -29], [20, 30], [70, 24], [126, 24], [170, 40], [190, -80], [220, -84], [-90, 142], [-50, 142]]) { box(2.4, .16, .8, '#a8703f', x, .55, z, false); box(2.4, .7, .14, '#a8703f', x, .8, z - .4, false); for (const q of [-1, 1]) box(.16, .55, .7, '#4a4f5c', x + q, 0, z, false); }
+  for (const [x, z] of [[-70, -128], [120, -118], [-172, -14], [-172, 14], [-24, -29], [34, -29], [20, 30], [70, 24], [126, 24], [170, 40], [190, -80], [220, -84], [-90, 142], [-50, 142]]) { box(2.4, .16, .8, '#a8703f', x, .55, z, false); box(2.4, .7, .14, '#a8703f', x, .8, z - .4, false); for (const q of [-1, 1]) box(.16, .55, .7, '#4a4f5c', x + q, 0, z, false); }
   for (const [x, z, s] of [[-139, 13, 1], [112, 13, 1], [19, -13, -1], [99, 113, 1], [-26, 13, 1], [-84, 113, 1]]) { box(4.6, .18, 1.9, '#e23b2e', x, 2.7, z, false); box(4.4, 2, .1, '#a9d8ea', x, .6, z + s * .85, false); for (const q of [-2.1, 2.1]) box(.14, 2.7, .14, '#3b4252', x + q, 0, z + s * .8, false); box(3, .15, .6, '#a8703f', x, .6, z + s * .4, false); }
 
   // ---- far-off hills all the way round ----
-  for (let i = 0; i < 46; i++) { const a = i / 46 * Math.PI * 2, d = 1 + rnd() * .22; up.push(part(new THREE.SphereGeometry(1, 14, 7, 0, 7, 0, Math.PI / 2).scale(60 + rnd() * 50, 16 + rnd() * 34, 55 + rnd() * 40), ['#6fae7a', '#7dbb84', '#639f78'][i % 3], 84 + Math.cos(a) * 430 * d, -2, 30 + Math.sin(a) * 330 * d)); }
+  for (let i = 0; i < 46; i++) { const a = i / 46 * Math.PI * 2, d = 1 + rnd() * .22; up.push(part(new THREE.SphereGeometry(1, 14, 7, 0, 7, 0, Math.PI / 2).scale(60 + rnd() * 50, 16 + rnd() * 34, 55 + rnd() * 40), ['#6fae7a', '#7dbb84', '#639f78'][i % 3], 84 + Math.cos(a) * 440 * d, -2, -40 + Math.sin(a) * 400 * d)); }
 
   // Sort everything into squares of the map, so the phone only draws the squares it can see
-  const CELL = 130, chunk = (list, cast) => { const m = new Map(); for (const g of list) { g.computeBoundingSphere(); const c = g.boundingSphere, k = c.radius > 160 ? 'big' : Math.round(c.center.x / CELL) + ',' + Math.round(c.center.z / CELL); m.has(k) ? m.get(k).push(g) : m.set(k, [g]); } for (const l of m.values()) { const o = merge(l, WMAT); o.castShadow = cast; scene.add(o); } };
-  chunk(flat, false); const addUp = () => chunk(up, true);
+  const CELL = 130, chunk = (list, cast, mat = WMAT) => { const m = new Map(); for (const g of list) { g.computeBoundingSphere(); const c = g.boundingSphere, k = c.radius > 160 ? 'big' : Math.round(c.center.x / CELL) + ',' + Math.round(c.center.z / CELL); m.has(k) ? m.get(k).push(g) : m.set(k, [g]); } for (const l of m.values()) { const o = merge(l, mat); o.castShadow = cast; scene.add(o); } };
+  chunk(flat, false); const addUp = () => { chunk(up, true); chunk(panes, false, GMAT); };
 
   // ---- Kenney's trees, houses and clouds, drawn in batches so phones stay quick ----
-  const clear = (x, z, m) => !(x > 288 && Math.abs(z) < 128) && Math.abs(x - CANAL.x) > 6 + m && !ROADS.v.some(q => Math.abs(q - x) < 13 + m && z > z0 - 10 && z < z1 + 10) && !ROADS.h.some((q, i) => Math.abs(q - z) < 13 + m && x > x0 - 10 && x < hx1[i] + 10) && !solids.some(s => x > s.x0 - 3 - m && x < s.x1 + 3 + m && z > s.z0 - 3 - m && z < s.z1 + 3 + m)
+  const clear = (x, z, m) => !KEEP.some(k => Math.abs(k[0] - x) < k[2] + m && Math.abs(k[1] - z) < k[3] + m) && !(x < -211) && !(x > 288 && Math.abs(z) < 128) && Math.abs(x - CANAL.x) > 6 + m && !ROADS.v.some(q => Math.abs(q - x) < 13 + m && z > z0 - 10 && z < z1 + 10) && !ROADS.h.some((q, i) => Math.abs(q - z) < 13 + m && x > x0 - 10 && x < hx1[i] + 10) && !solids.some(s => x > s.x0 - 3 - m && x < s.x1 + 3 + m && z > s.z0 - 3 - m && z < s.z1 + 3 + m)
     && ((x - LAKE.x) / (LAKE.rx + 7)) ** 2 + ((z - LAKE.z) / (LAKE.rz + 7)) ** 2 > 1 && !(x < -145 && z > -140 && z < 45) && Math.hypot(x - HILL.x, z - HILL.z) > 25 && !(Math.abs(x - POS.pagoda[0]) < 24 && Math.abs(z - POS.pagoda[1]) < 34) && Math.hypot(x - sx, (z - sz) * 1.2) > 56 && !(Math.abs(x - bx) < 32 && z > bz - 32 && z < bz);
   function scatter(name, list, cut) {
     let src; models[name].traverse(o => { if (o.isMesh && !src) src = o; }); const geo = src.geometry.clone();
@@ -189,28 +251,28 @@ export function buildWorld(scene, models) {
     for (const c of cells.values()) { const m = new THREE.InstancedMesh(geo, mt, c.length), o = new THREE.Object3D(); c.forEach((l, i) => { o.position.set(l.x, l.y || 0, l.z); o.rotation.y = l.r; o.scale.setScalar(l.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = name !== 'cloud'; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); }
   }
   const homes = [[], [], [], []]; let n = 0;
-  for (const [ax, az, nx, nz] of [[-112, -80, 4, 4], [-205, 75, 5, 4], [174, 60, 7, 2], [-205, 150, 5, 3], [174, 126, 7, 4]]) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+  for (const [ax, az, nx, nz] of [[-112, -80, 4, 4], [-203, 75, 5, 4], [174, 60, 7, 2], [-203, 150, 5, 3], [174, 126, 7, 4]]) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const x = ax + i * 16, z = az + j * 19; if (!clear(x, z, -1)) continue; homes[n++ % 4].push({ x, z, s: 9, r: j % 2 ? 0 : Math.PI }); { const q = j % 2 ? 1 : -1; if (clear(x, z + q * 7, -3)) { up.push(part(new THREE.BoxGeometry(12, 1, .7), '#3f8f4b', x, .5, z + q * 8.2)); up.push(part(new THREE.BoxGeometry(2, .1, 4), '#cfc6b2', x, .06, z + q * 6.4)); } } solids.push({ x0: x - 4, x1: x + 4, z0: z - 4, z1: z + 4, h: 7 });
   }
   homes.forEach((l, i) => l.length && scatter('building-small-' + 'abcd'[i], l, false));
   const trees = (count, s) => { const l = []; for (let k = 0; l.length < count && k < count * 30; k++) { const x = EDGE.x0 - 20 + rnd() * (EDGE.x1 - EDGE.x0 + 40), z = EDGE.z0 - 20 + rnd() * (EDGE.z1 - EDGE.z0 + 40); if (clear(x, z, 2)) l.push({ x, z, s: s * (.8 + rnd() * .5), r: Math.floor(rnd() * 4) * 1.571 }); } return l; };
   // Milton Keynes roads are lined with trees and hedges
-  const lined = []; const row = (x, z, i, vert) => { if (clear(x, z, 1.5) && !['centre', 'xscape', 'point', 'stadium', 'bletchley', 'pyramid'].some(k => Math.abs(POS[k][0] - x) < 25 && Math.abs(POS[k][1] - z) < 62)) { lined.push({ x, z, s: 8 + rnd() * 3, r: Math.floor(rnd() * 4) * 1.571 }); if (i % 3 === 0) up.push(part(new THREE.BoxGeometry(vert ? 1.2 : 8, 1.1, vert ? 8 : 1.2), '#4b9a4f', x, .5, z)); } };
+  const lined = []; const row = (x, z, i, vert) => { if (clear(x, z, 1.5) && !['centre', 'xscape', 'point', 'stadium', 'bletchley', 'pyramid', 'windmill', 'gullivers', 'buszy', 'theatre'].some(k => Math.abs(POS[k][0] - x) < 25 && Math.abs(POS[k][1] - z) < 62)) { lined.push({ x, z, s: 8 + rnd() * 3, r: Math.floor(rnd() * 4) * 1.571 }); if (i % 3 === 0) up.push(part(new THREE.BoxGeometry(vert ? 1.2 : 8, 1.1, vert ? 8 : 1.2), '#4b9a4f', x, .5, z)); } };
   h.forEach((z, j) => { for (let x = x0, i = 0; x < hx1[j]; x += 13, i++) for (const s of [-1, 1]) row(x, z + s * 16.5, i, false); }); v.forEach(x => { for (let z = z0, i = 0; z < z1; z += 13, i++) for (const s of [-1, 1]) row(x + s * 16.5, z, i, true); });
-  scatter('grass-trees-tall', lined, true); scatter('grass-trees', trees(110, 8), true); scatter('grass-trees-tall', trees(90, 10), true);
+  scatter('grass-trees-tall', lined, true); scatter('grass-trees', trees(170, 8), true); scatter('grass-trees-tall', trees(150, 10), true);
   const tuft = [], tg = mergeGeometries([0, 1, 2].map(k => part(new THREE.ConeGeometry(.09, .75, 3), k ? '#5fb653' : '#8fdd6c', (k - 1) * .2, .34, k % 2 * .14, 0, 0, (k - 1) * -.3))), bloom = mergeGeometries([part(new THREE.CylinderGeometry(.03, .03, .5, 3), '#4b9a4f', 0, .25, 0), part(new THREE.SphereGeometry(.15, 6, 4), '#ffffff', 0, .55, 0), part(new THREE.SphereGeometry(.07, 5, 4), '#ffd23f', 0, .66, 0)]);
-  for (const [g, n] of [[tg, 1300], [bloom, 380]]) { const cells = new Map(); for (let i = 0; i < n; i++) { const x = EDGE.x0 + rnd() * (EDGE.x1 - EDGE.x0), z = EDGE.z0 + rnd() * (EDGE.z1 - EDGE.z0); if (!clear(x, z, -1)) continue; const k = Math.round(x / 70) + ',' + Math.round(z / 70); (cells.get(k) || cells.set(k, []).get(k)).push([x, z]); } for (const l of cells.values()) { const m = new THREE.InstancedMesh(g, VMAT, l.length), o = new THREE.Object3D(); l.forEach(([x, z], i) => { o.position.set(x, 0, z); o.rotation.y = rnd() * 6; o.scale.setScalar(.9 + rnd() * .9); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.computeBoundingSphere(); tuft.push(m); scene.add(m); } }
+  for (const [g, n] of [[tg, 1700], [bloom, 480]]) { const cells = new Map(); for (let i = 0; i < n; i++) { const x = EDGE.x0 + rnd() * (EDGE.x1 - EDGE.x0), z = EDGE.z0 + rnd() * (EDGE.z1 - EDGE.z0); if (!clear(x, z, -1)) continue; const k = Math.round(x / 70) + ',' + Math.round(z / 70); (cells.get(k) || cells.set(k, []).get(k)).push([x, z]); } for (const l of cells.values()) { const m = new THREE.InstancedMesh(g, VMAT, l.length), o = new THREE.Object3D(); l.forEach(([x, z], i) => { o.position.set(x, 0, z); o.rotation.y = rnd() * 6; o.scale.setScalar(.9 + rnd() * .9); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.computeBoundingSphere(); tuft.push(m); scene.add(m); } }
   addUp();
   const puffy = mergeGeometries([[0, 0, 0, 7], [7, -1, 1, 5], [-7.5, -1, 0, 5.4], [3, 2.6, -1, 5], [-3, 1.6, 2, 5.2], [12, -2, 0, 3.2], [-12.5, -2, 0, 3.4]].map(([x, y, z, r]) => part(new THREE.SphereGeometry(r, 12, 8).scale(1, .72, .9), '#ffffff', x, y, z))), sky3 = new THREE.InstancedMesh(puffy, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#a9bccb', fog: false }), 26), co = new THREE.Object3D(); for (let i = 0; i < 26; i++) { const a = rnd() * 6.28, d = 60 + rnd() * 380; co.position.set(80 + Math.cos(a) * d, 88 + rnd() * 34, 20 + Math.sin(a) * d * .8); co.rotation.y = rnd() * 6; co.scale.setScalar(.8 + rnd() * 1.1); co.updateMatrix(); sky3.setMatrixAt(i, co.matrix); } sky3.frustumCulled = false; scene.add(sky3);
   // ---- sky that fades from deep blue to pale at the horizon ----
   const sky = new THREE.Mesh(new THREE.SphereGeometry(640, 24, 14), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new THREE.Color('#3f9fe8') }, b: { value: new THREE.Color(COLOURS.sky) }, s: { value: new THREE.Vector3(-26, 40, 24).normalize() } }, vertexShader: 'varying vec3 d; void main() { d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 a, b, s; varying vec3 d; void main() { vec3 q = normalize(d); float k = max(0., dot(q, s)); vec3 c = mix(b, a, smoothstep(.0, .6, q.y)) + vec3(1., .85, .55) * (pow(k, 350.) * 1.4 + pow(k, 12.) * .22); gl_FragColor = vec4(c, 1.);\n#include <colorspace_fragment>\n}' })); sky.renderOrder = -1; sky.frustumCulled = false; scene.add(sky);
-  return { glow, water, sky, tuft };
+  return { glow, water, sky, tuft, moving, cloud: sky3.material };
 }
 
 // ---- Loops for the traffic. Cars keep to the left and go round the roundabouts, like real Milton Keynes ----
 export function trafficLoops() {
   const { v, h } = ROADS, O = 2.8, loops = [];
-  for (const [a, b, c, d] of [[0, 1, 0, 1], [1, 2, 1, 2], [2, 3, 0, 1], [0, 3, 0, 2], [1, 3, 0, 2]]) {
+  for (const [a, b, c, d] of [[0, 1, 1, 2], [1, 2, 2, 3], [2, 3, 1, 2], [0, 3, 1, 3], [1, 3, 1, 3], [0, 2, 0, 1], [2, 3, 0, 1]]) {
     const js = []; for (let i = a; i <= b; i++) js.push([v[i], h[d]]); for (let i = d - 1; i >= c; i--) js.push([v[b], h[i]]); for (let i = b - 1; i >= a; i--) js.push([v[i], h[c]]); for (let i = c + 1; i < d; i++) js.push([v[a], h[i]]);
     const pts = []; js.forEach((p, i) => {
       const q = js[(i + js.length - 1) % js.length], n = js[(i + 1) % js.length], dir = (m, k) => { const l = Math.hypot(k[0] - m[0], k[1] - m[1]); return [(k[0] - m[0]) / l, (k[1] - m[1]) / l]; }, e = dir(q, p), f = dir(p, n), L = u => [u[1], -u[0]], le = L(e), lf = L(f), P = (u, l, x, y) => pts.push(new THREE.Vector3(p[0] + u[0] * x + l[0] * y, 0, p[1] + u[1] * x + l[1] * y));

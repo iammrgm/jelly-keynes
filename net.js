@@ -10,11 +10,13 @@ export const cleanCode = s => String(s).toUpperCase().replace(/[^A-Z]/g, '').sli
 // Messages are lists: [who it is from, what it is, ...details]
 export function tell(what, ...a) { if (!net.on) return; const m = [net.id, what, ...a]; for (const c of links.values()) if (c.open) c.send(m); }
 export function tellOne(id, what, ...a) { const c = links.get(id); if (c?.open) c.send([net.id, what, ...a]); }
-const RELAY = new Set(['me', 'shot', 'fling']);                 // the host passes these on to the other guests
+const RELAY = new Set(['me', 'shot', 'fling', 'pop', 'took', 'act', 'gotme', 'bop']);                 // the host passes these on to the other guests
 
-export async function hostGame(onMessage) {
+export function kick(id) { const c = links.get(id); if (c) c.close(); }
+export function revive() { if (net.host && peer?.disconnected && !peer.destroyed) try { peer.reconnect(); } catch {} }     // after the phone has been asleep
+export async function hostGame(onMessage, keep, slow = () => {}) {
   await lib(); hear = onMessage; const p0 = peer; p0?.destroy();
-  for (let go = 0; ; go++) { const code = Array.from(crypto.getRandomValues(new Uint32Array(5)), n => LETTERS[n % LETTERS.length]).join(''); try { peer = await make(PRE + code); net.code = code; break; } catch (e) { if (e.type !== 'unavailable-id' || go > 4) throw e; } }
+  for (let go = 0; ; go++) { const code = keep && go < 9 ? keep : Array.from(crypto.getRandomValues(new Uint32Array(5)), n => LETTERS[n % LETTERS.length]).join(''); try { peer = await make(PRE + code); net.code = code; break; } catch (e) { if (e.type !== 'unavailable-id' || go > 12) throw e; if (keep && go < 9) { slow(); await new Promise(r => setTimeout(r, 2500)); } } }
   Object.assign(net, { on: true, host: true, guest: false, id: 0 }); links = new Map(); nextId = 1;
   peer.on('connection', c => {
     let id = 0; c.on('open', () => { if (links.size >= MAX) { c.send([0, 'full']); setTimeout(() => c.close(), 600); return; } id = nextId++; links.set(id, c); c.send([0, 'hello', id]); hear(id, 'join', []); });
@@ -29,7 +31,7 @@ export async function joinGame(code, onMessage) {
   return new Promise((ok, no) => {
     const c = peer.connect(PRE + cleanCode(code), { reliable: true, serialization: 'json' }), fail = why => { clearTimeout(t); if (!net.on) { peer?.destroy(); peer = null; } no(new Error(why)); }, t = setTimeout(() => fail('slow'), 15000);
     peer.on('error', e => fail(e.type === 'peer-unavailable' ? 'nogame' : 'slow'));
-    c.on('data', m => { if (!Array.isArray(m)) return; if (m[1] === 'full') return fail('full'); if (m[1] === 'hello') { clearTimeout(t); Object.assign(net, { on: true, host: false, guest: true, id: m[2], code: cleanCode(code) }); links = new Map([[0, c]]); return ok(m[2]); } if (net.on) hear(m[0], m[1], m.slice(2)); });
+    c.on('data', m => { if (!Array.isArray(m)) return; if (m[1] === 'full') return fail('full'); if (m[1] === 'bye') { stop(); return hear(0, 'ended', ['bye']); } if (m[1] === 'hello') { clearTimeout(t); Object.assign(net, { on: true, host: false, guest: true, id: m[2], code: cleanCode(code) }); links = new Map([[0, c]]); return ok(m[2]); } if (net.on) hear(m[0], m[1], m.slice(2)); });
     c.on('close', () => { if (net.guest) { stop(); hear(0, 'ended', []); } });
   });
 }

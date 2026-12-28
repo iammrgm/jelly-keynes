@@ -17,12 +17,27 @@ const hats = {
   cow: () => [part(cap(.09, .35), '#fff4dc', -.48, .42, 0, 0, 0, .9), part(cap(.09, .35), '#fff4dc', .48, .42, 0, 0, 0, -.9), part(ball(.2), '#222', .12, .36, 0)],
   alien: () => [-1, 1].flatMap(s => [part(tube(.04, .04, .6, 6), COLOURS.alien, s * .28, .62, 0, 0, 0, -s * .4), part(ball(.13), COLOURS.alien, s * .4, .92, 0)]),
   crown: () => [part(tube(.42, .38, .26, 12), '#ffcf1f', 0, .48, 0), ...[0, 1, 2, 3, 4].map(i => part(tube(.01, .13, .3, 6), '#ffcf1f', Math.sin(i * 1.257) * .36, .74, Math.cos(i * 1.257) * .36))],
+  chef: () => [part(tube(.4, .38, .3, 16), '#fff', 0, .56, 0), ...[0, 1, 2, 3, 4].map(i => part(ball(.24), '#fff', Math.sin(i * 1.257) * .24, .84, Math.cos(i * 1.257) * .24)), part(ball(.26), '#fff', 0, .98, 0)],
+  viking: () => [part(ball(.51, 16, 10).scale(1, .75, 1), '#9aa4b2', 0, .32, -.02), part(tube(.52, .52, .12, 18), '#c98f3a', 0, .32, 0), ...[-1, 1].map(s => part(tube(.02, .14, .6, 8), '#fff4dc', s * .62, .66, 0, 0, 0, -s * .5))],
+  wizard: () => [part(tube(.66, .66, .06, 20), '#4b2fb0', 0, .46, 0), part(tube(.02, .42, 1.2, 16), '#4b2fb0', 0, 1.08, 0, .12, 0, 0), ...[0, 1, 2].map(i => part(ball(.08), '#ffd23f', Math.sin(i * 2.1) * .3, .75 + i * .2, Math.cos(i * 2.1) * .3))],
+  gold: () => [part(cube(.34, .3, .62), '#ffc21f', 0, .78, 0), part(cube(.24, .24, .26), '#ffc21f', 0, .98, .38), ...[-1, 1].flatMap(s => [part(cube(.08, .24, .08), '#ffc21f', s * .11, .56, .22), part(cube(.08, .24, .08), '#ffc21f', s * .11, .56, -.22), part(cap(.03, .1), '#fff4dc', s * .14, 1.14, .36)])],
 };
-export function makePerson({ skin, shirt, legs = '#36456b', hair = '#5a3a22', hat = 'none', small = 1 }) {
+const eyes = (c = '#1b1d2e') => [-1, 1].flatMap(s => [part(ball(.13), '#fff', s * .17, .16, .37), part(ball(.065), c, s * .17, .16, .48)]);
+// the heads: what makes each character different
+const heads = {
+  person: (skin, hair) => [part(ball(.46), skin, 0, .12, 0), part(ball(.48, 14, 8).scale(1, .72, 1), hair, 0, .24, -.09), ...eyes(), part(ball(.09).scale(1.6, .6, .5), '#a8323e', 0, -.08, .43)],
+  cow: () => [part(ball(.47), '#f7f4ec', 0, .12, 0), part(ball(.3).scale(1, 1, .6), '#23232b', .2, .28, .2), ...eyes(), part(ball(.27).scale(1.25, .75, .8), '#e9a5a0', 0, -.1, .34), ...[-1, 1].flatMap(s => [part(ball(.05), '#7a3a3a', s * .12, -.08, .56), part(ball(.17).scale(1.5, .7, .5), '#23232b', s * .56, .2, 0)])],
+  bear: () => [part(ball(.47), '#8a5a35', 0, .12, 0), ...eyes(), part(ball(.2).scale(1.2, .9, 1), '#d9b48a', 0, -.05, .38), part(ball(.08), '#1b1d2e', 0, .01, .57), ...[-1, 1].flatMap(s => [part(ball(.17), '#8a5a35', s * .34, .5, 0), part(ball(.1), '#d9b48a', s * .34, .5, .1)])],
+  penguin: () => [part(ball(.47), '#23263a', 0, .12, 0), part(ball(.38).scale(1, 1, .5), '#fff', 0, .06, .28), ...[-1, 1].map(s => part(ball(.075), '#1b1d2e', s * .16, .17, .46)), part(tube(.01, .13, .34, 10).rotateX(Math.PI / 2), '#ff9f1c', 0, .02, .58)],
+  robot: () => [part(cube(.86, .74, .72), '#b9c4d4', 0, .14, 0), part(cube(.66, .3, .06), '#1b1d2e', 0, .2, .37), ...[-1, 1].flatMap(s => [part(ball(.08), '#35f0ff', s * .17, .2, .4), part(tube(.09, .09, .12, 10).rotateZ(Math.PI / 2), '#ff5a5f', s * .48, .14, 0)]), part(cube(.4, .07, .06), '#5b6ee1', 0, -.1, .37)],
+  alien: () => [part(ball(.5).scale(1, .95, .92), '#7ee06b', 0, .16, 0), ...[-1, 1].flatMap(s => [part(ball(.13).scale(1, 1.5, .6), '#0c0f12', s * .2, .2, .42), part(tube(.04, .04, .4, 6), '#7ee06b', s * .28, .66, 0, 0, 0, -s * .5), part(ball(.12), '#ffd23f', s * .38, .86, 0)]), part(ball(.09).scale(1.8, .5, .5), '#0c0f12', 0, -.08, .43)],
+};
+const HANDS = { cow: '#f7f4ec', bear: '#8a5a35', penguin: '#23263a', robot: '#b9c4d4', alien: '#7ee06b' };
+export function makePerson({ skin, shirt, legs = '#36456b', hair = '#5a3a22', hat = 'none', small = 1, who = 'person' }) {
+  if (!heads[who]) who = 'person'; skin = HANDS[who] || skin;
   const g = group(), flop = group(0, .9, 0, g), torso = group(0, -.15, 0, flop), head = group(0, 1.02, 0, torso);
   torso.add(merge([part(cap(.42, .42), shirt, 0, .42, 0), part(ball(.44).scale(1, .55, 1), legs, 0, .08, 0)]));
-  head.add(merge([part(ball(.46), skin, 0, .12, 0), part(ball(.48, 14, 8).scale(1, .72, 1), hair, 0, .24, -.09),
-    ...[-1, 1].flatMap(s => [part(ball(.13), '#fff', s * .17, .16, .37), part(ball(.065), '#1b1d2e', s * .17, .16, .48)]), part(ball(.09).scale(1.6, .6, .5), '#a8323e', 0, -.08, .43), ...(hats[hat]?.() || [])]));
+  head.add(merge([...heads[who](skin, hair), ...(hats[hat]?.() || [])]));
   const arm = s => { const a = group(s * .46, .72, 0, torso); a.add(merge([part(cap(.13, .5), shirt, 0, -.28, 0), part(ball(.17), skin, 0, -.66, 0)])); return a; };
   const leg = s => { const l = group(s * .2, -.15, 0, flop); l.add(merge([part(cap(.15, .4), legs, 0, -.32, 0), part(ball(.2).scale(1, .7, 1.4), '#2b2b38', 0, -.63, .08)])); return l; };
   g.scale.setScalar(small);
@@ -31,8 +46,8 @@ export function makePerson({ skin, shirt, legs = '#36456b', hair = '#5a3a22', ha
 const D = k => 2 * Math.sqrt(k) * (1 - .75 * WOBBLE);      // less wobble = more damping
 const springs = () => ({ tx: new Spring(90, D(90)), tz: new Spring(90, D(90)), hx: new Spring(120, D(120)), hz: new Spring(120, D(120)), sq: new Spring(170, D(170)), fl: new Spring(60, 10), ph: Math.random() * 6 });
 
-export function makeAlien() {
-  const c = COLOURS.alien, g = group(), flop = group(0, .8, 0, g), torso = group(0, 0, 0, flop), head = group(0, .75, 0, torso);
+export function makeAlien(c = COLOURS.alien) {
+  const g = group(), flop = group(0, .8, 0, g), torso = group(0, 0, 0, flop), head = group(0, .75, 0, torso);
   torso.add(merge([part(cap(.15, .6), c, 0, .35, 0)]));
   head.add(merge([part(ball(.5).scale(1, .92, .9), c, 0, .3, 0), ...[-1, 1].flatMap(s => [part(ball(.13).scale(1, 1.5, .6), '#0c0f12', s * .2, .36, .4), part(tube(.04, .04, .5, 6), c, s * .32, .86, 0, 0, 0, -s * .5), part(ball(.14), c, s * .46, 1.12, 0)]), part(ball(.07), '#0c0f12', 0, .1, .43)]));
   const arm = s => { const a = group(s * .14, .5, 0, torso); a.add(merge([part(tube(.05, .05, .7, 6), c, 0, -.32, 0), part(ball(.11), c, 0, -.68, 0)])); return a; };
@@ -92,6 +107,16 @@ function ufo() {
   const beam = new THREE.Mesh(tube(.8, 5, 1, 28).translate(0, -.5, 0), new THREE.MeshBasicMaterial({ color: '#c9ff6b', transparent: true, opacity: .32, side: THREE.DoubleSide, depthWrite: false })); beam.position.y = 1.4; beam.visible = false; g.add(beam);
   return { g, body, beam, wheels: [], r: 3.2, h: 4.5, seat: [0, 2.35, 0], muzzle: [0, 0, 0], flies: true };
 }
+function kart() {
+  const g = group(), body = group(0, 0, 0, g), c = '#ff00aa', n = '#2a2f3f';
+  body.add(merge([part(cap(.42, 1.9).rotateX(Math.PI / 2).scale(1.9, .8, 1), c, 0, .55, 0), part(ball(.55).scale(1.1, .6, 1.1), c, 0, .72, 1.35), part(cube(1.5, .5, .5), c, 0, .85, -1.2), part(cube(2, .12, .5), '#fff', 0, 1.55, -1.45), ...[-1, 1].flatMap(s => [part(cube(.12, .7, .3), n, s * .7, 1.2, -1.45), part(tube(.14, .18, .5, 10).rotateX(Math.PI / 2), n, s * .5, .6, -1.65), part(ball(.14), '#fff6c2', s * .4, .75, 1.85)]), part(new THREE.TorusGeometry(.24, .05, 6, 14), n, 0, 1.12, .62, -.6)]));
+  const fire = group(0, 0, 0, body); for (const s of [-1, 1]) { const f = new THREE.Mesh(tube(.16, .01, 1.1, 8).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffb000' })); f.position.set(s * .5, .6, -2.3); fire.add(f); } fire.visible = false;
+  return { g, body, fire, wheels: wheels([[.95, 1], [-.95, 1], [1, -1], [-1, -1]], .42, .42, '#20222e', '#ffd23f', g), r: 1.45, h: 2, seat: [0, .5, -.35], muzzle: [0, 1, 2] };
+}
+function coaster() {
+  const g = group(), body = group(0, 0, 0, g); body.add(merge([part(cube(1.7, .9, 3.4), '#3a86ff', 0, .75, 0), part(ball(.85).scale(1, .6, 1), '#3a86ff', 0, .75, 1.7), part(cube(1.74, .2, 3.4), '#ffd23f', 0, 1.15, 0), part(cube(1.3, .9, .2), '#ffffff', 0, 1.4, -1.3), ...[-1, 1].map(s => part(ball(.16), '#fff6c2', s * .4, .85, 2.4))]));
+  return { g, body, wheels: [], r: 1.7, h: 2.2, seat: [0, .55, -.3], muzzle: [0, 1, 2], rail: true };
+}
 const flat = (pts, t) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth: t, bevelEnabled: false }).rotateX(Math.PI / 2);
 function fighter(main, dark, trim) {
   const g = group(), body = group(0, 0, 0, g), n = '#2a2f3f';
@@ -103,7 +128,31 @@ function fighter(main, dark, trim) {
   const fire = group(0, 0, 0, body); for (const s of [-1, 1]) for (const [q, c, l] of [[.38, '#ff8a00', 3], [.22, '#fff1a8', 2]]) { const f = new THREE.Mesh(tube(q, .02, l, 10).rotateX(Math.PI / 2).translate(0, 0, -l / 2), new THREE.MeshBasicMaterial({ color: c })); f.position.set(s * .5, 1.65, -5.7); fire.add(f); } fire.visible = false;
   return { g, body, fire, wheels: [], r: 3, h: 4.4, seat: [0, 1.45, 1.4], muzzle: [0, 1.5, 6], jet: true };
 }
-export const makeVehicle = { bus, cake, rocket, ufo, jet: () => fighter('#c9d2dc', '#8b98a8', '#e8332a'), jet2: () => fighter('#39405a', '#262b40', '#b6ff3c'), jet3: () => fighter('#ffc21f', '#d98a00', '#3a7bff') };
+export const makeVehicle = { bus, cake, rocket, ufo, jet: () => fighter('#c9d2dc', '#8b98a8', '#e8332a'), jet2: () => fighter('#39405a', '#262b40', '#b6ff3c'), jet3: () => fighter('#ffc21f', '#d98a00', '#3a7bff'), jet4: () => fighter('#ff8fc4', '#c94f8f', '#35f0ff'), coaster, kart1: kart, kart2: kart, kart3: kart, kart4: kart };
+export const BASE = { bus: COLOURS.bus, rocket: COLOURS.rocket, jet: '#c9d2dc', jet2: '#39405a', jet3: '#ffc21f', jet4: '#ff8fc4', kart1: '#ff00aa', kart2: '#ff00aa', kart3: '#ff00aa', kart4: '#ff00aa' };
+const P1 = new THREE.Color();
+export function repaint(car, colour) {                       // swaps a vehicle's main colour for another
+  if (!BASE[car.k] || car.paint === colour) return; car.paint = colour;
+  car.def.body.traverse(o => { const a = o.geometry?.attributes.color; if (!a || o.userData.noPaint) return; if (!o.userData.was) { o.userData.was = a.array.slice(); } const w = o.userData.was; P1.set(BASE[car.k]); const [r, g, b] = [P1.r, P1.g, P1.b]; P1.set(colour || BASE[car.k]); for (let i = 0; i < w.length; i += 3) if (Math.abs(w[i] - r) + Math.abs(w[i + 1] - g) + Math.abs(w[i + 2] - b) < .004) a.setXYZ(i / 3, P1.r, P1.g, P1.b); a.needsUpdate = true; });
+}
+
+// ---- Pets, golden cows and the big bosses ----
+const petLooks = {
+  duck: () => [part(ball(.34).scale(1, .85, 1.25), '#ffcf1f', 0, .4, 0), part(ball(.24), '#ffcf1f', 0, .82, .26), part(cube(.2, .08, .22), '#ff7a1a', 0, .78, .52), ...[-1, 1].flatMap(s => [part(ball(.05), '#111', s * .12, .88, .45), part(cube(.14, .06, .24), '#ff7a1a', s * .14, .04, .06), part(cube(.1, .1, .1), '#ff7a1a', s * .14, .12, 0)])],
+  dog: () => [part(cap(.24, .5).rotateX(Math.PI / 2), '#c98a4b', 0, .46, 0), part(ball(.28), '#c98a4b', 0, .8, .44), part(ball(.15), '#fff1dc', 0, .73, .68), part(ball(.06), '#111', 0, .79, .82), part(cap(.05, .3), '#c98a4b', 0, .74, -.52, -.6), ...[-1, 1].flatMap(s => [part(ball(.045), '#111', s * .11, .88, .68), part(ball(.13).scale(.6, 1.3, .8), '#7a4a26', s * .27, .8, .4), part(cap(.07, .2), '#c98a4b', s * .15, .18, .28), part(cap(.07, .2), '#c98a4b', s * .15, .18, -.28)])],
+  blob: () => [part(ball(.46).scale(1, .85, 1), '#ff5a78', 0, .4, 0), part(ball(.12), '#ffb3c1', -.18, .64, .22), ...[-1, 1].flatMap(s => [part(ball(.1), '#fff', s * .16, .5, .38), part(ball(.05), '#111', s * .16, .5, .47)]), part(ball(.07).scale(1.6, .6, .5), '#7a1030', 0, .3, .43)],
+};
+export function makePet(k) { if (k === 'calf') { const g = group(); const c = makeCow(true); c.scale.setScalar(.34); g.add(c); return g; } if (!petLooks[k]) return null; const g = group(); g.add(merge(petLooks[k]())); return g; }
+const goldMat = new THREE.MeshLambertMaterial({ color: '#ffc21f', emissive: '#c98200', emissiveIntensity: .7 });
+export function makeGoldCow() { const g = makeCow(true); g.traverse(o => { if (o.isMesh) o.material = goldMat; }); g.scale.setScalar(.42); return g; }
+export const GIANTS = { king: { name: 'King Wobble', colour: '#f0364f', slime: '#ff5a78' }, yeti: { name: 'The Snow Beast', colour: '#dff1ff', slime: '#ffffff' }, robot: { name: 'The Alien King', colour: '#6b3fd1', slime: '#9be300' } };
+export function makeGiant(k) {
+  const g = group(), a = makeAlien(GIANTS[k].colour); a.g.scale.setScalar(4.6); a.g.position.y = .4; g.add(a.g); g.body = a;
+  if (k !== 'yeti') a.head.add(merge([part(tube(.46, .4, .26, 12), '#ffcf1f', 0, .74, 0), ...[0, 1, 2, 3, 4].map(i => part(tube(.01, .13, .3, 6), '#ffcf1f', Math.sin(i * 1.257) * .4, 1, Math.cos(i * 1.257) * .4))]));
+  a.torso.add(merge(k === 'robot' ? [part(cube(.8, .8, .6), '#8b98a8', 0, .3, 0), part(ball(.15), '#ff3f3f', 0, .36, .32), ...[-1, 1].map(s => part(cube(.3, .3, .4), '#5c6470', s * .5, .55, 0))] : [part(ball(.52).scale(1, .95, .9), GIANTS[k].colour, 0, .26, 0)]));
+  if (k === 'yeti') a.head.add(merge([...[-1, 1].map(s => part(tube(.02, .13, .5, 8), '#8fb8d8', s * .42, .72, .05, 0, 0, -s * .6)), part(cube(.5, .1, .1), '#fff', 0, .04, .46)])); return g;
+}
+export function makeEgg() { const g = group(); g.add(merge([part(ball(1, 18, 14).scale(1, 1.35, 1), '#b6ff3c', 0, 1.4, 0), ...[...Array(9)].map((_, i) => part(ball(.24), '#6b3fd1', Math.sin(i * 2.4) * .82, .7 + (i % 5) * .35, Math.cos(i * 2.4) * .82))])); return g; }
 
 // ---- The alien fleet ----
 export function makeSaucer() { const g = group(), c = COLOURS.ufo; g.add(merge([part(ball(2.6, 22, 10).scale(1, .26, 1), c), part(ball(1.1, 16, 10), '#d5fbff', 0, .5, 0), part(tube(.7, .4, .5, 14), '#2f7f25', 0, -.7, 0), ...[...Array(8)].map((_, i) => part(ball(.17, 8, 6), '#ff5a8a', Math.sin(i * .785) * 2.1, .4, Math.cos(i * .785) * 2.1))])); return g; }
@@ -130,5 +179,6 @@ export const makeWeapon = {
   plunger: () => merge([part(tube(.08, .08, 1.2, 8).rotateX(Math.PI / 2), '#d9a066', 0, 0, .4), part(tube(.2, .42, .4, 16).rotateX(-Math.PI / 2), '#c4513a', 0, 0, 1.1)]),
   disco: () => { const l = [part(ball(.42, 12, 8), '#e9ecff', 0, .1, .4)]; for (let i = 0; i < 26; i++) { const a = i * 2.4, y = 1 - (i + .5) / 13, q = Math.sqrt(1 - y * y); l.push(part(cube(.14, .14, .14), ['#ff4fd8', '#35f0ff', '#ffd23f', '#fff'][i % 4], Math.cos(a) * q * .4, .1 + y * .4, .4 + Math.sin(a) * q * .4)); } return merge(l); },
   banana: () => merge([part(new THREE.TorusGeometry(.5, .15, 8, 12, 2.3).rotateX(Math.PI / 2), '#ffcf1f', 0, 0, .1), part(ball(.13), '#6b4a1a', .5, 0, .1)]),
+  cow: () => { const g = merge([part(cube(.5, .5, 1), '#f7f4ec', 0, 0, .3), part(cube(.52, .28, .3), '#23232b', 0, .1, .4), part(cube(.34, .34, .36), '#f7f4ec', 0, .26, .9), part(cube(.26, .16, .1), '#e9a5a0', 0, .18, 1.1), ...[-1, 1].flatMap(s => [part(cube(.12, .3, .12), '#f7f4ec', s * .17, -.34, .65), part(cube(.12, .3, .12), '#f7f4ec', s * .17, -.34, -.05), part(cube(.14, .07, .08), '#23232b', s * .22, .4, .8)])]); return g; },
 };
 export { VMAT };
