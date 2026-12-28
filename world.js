@@ -1,7 +1,8 @@
 // The town: a small, squashed-up Milton Keynes. x goes east, z goes south.
 import * as THREE from 'three';
 import { mergeGeometries } from './utils/BufferGeometryUtils.js';
-import { COLOURS, PLACES } from './settings.js';
+import { COLOURS, PLACES, ESTATES } from './settings.js';
+import { buildOuter } from './outer.js';
 
 export const VMAT = new THREE.MeshLambertMaterial({ vertexColors: true });
 // The town's own paint: soft patches on the ground, and walls that get darker towards the pavement
@@ -27,14 +28,27 @@ export const GMAT = new THREE.MeshLambertMaterial({ vertexColors: true, emissive
 export const merge = (parts, mat = VMAT) => { const m = new THREE.Mesh(mergeGeometries(parts), mat); m.castShadow = true; m.receiveShadow = true; return m; };
 
 let seed = 11; export const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-export const EDGE = { x0: -225, x1: 392, z0: -292, z1: 212 };
+export const EDGE = { x0: -780, x1: 1150, z0: -830, z1: 790 }, CORE = { x0: -225, x1: 392, z0: -292, z1: 212 };   // the whole map, and the middle of town
 export const ROADS = { v: [-130, -45, 55, 140], h: [-200, -100, 0, 100], x0: -160, x1: 165, hx1: [165, 165, 165, 312], z0: -240, z1: 125 };
+// The bigger road grid round the outside: where each road is, where it starts and where it ends
+export const XS = [-690, -500, -310, -130, 55, 262, 460, 650, 840, 1040], ZS = [-740, -520, -300, -100, 100, 290, 490, 690];
+export const OUTV = [...[-690, -500, -310, 460, 650, 840, 1040].map(x => [x, -780, 740]), [-130, -780, -240], [-130, 125, 740], [55, -780, -240], [55, 290, 740], [262, -780, -300], [262, 100, 740]];
+export const OUTH = [...[-740, -520, -300, 290, 490, 690].map(z => [z, -740, 1090]), [-100, -740, -310], [100, -740, -160], [-100, 460, 1090], [100, 460, 1090]];
+export const crossings = []; for (const [x, a, b] of OUTV) for (const [z, c, d] of OUTH) if (z >= a - 1 && z <= b + 1 && x >= c - 1 && x <= d + 1 && !crossings.some(q => q[0] === x && q[1] === z)) crossings.push([x, z]);
+crossings.push([262, 100]);
+export const nearRoadV = (x, z, m) => ROADS.v.some(q => Math.abs(q - x) < m) && z > ROADS.z0 - 4 && z < ROADS.z1 + 4 || OUTV.some(([c, a, b]) => Math.abs(c - x) < m && z > a - 4 && z < b + 4), nearRoadH = (x, z, m) => ROADS.h.some((q, k) => Math.abs(q - z) < m && x > ROADS.x0 - 4 && x < ROADS.hx1[k] + 4) || OUTH.some(([c, a, b]) => Math.abs(c - z) < m && x > a - 4 && x < b + 4), onRoad = (x, z, m = 8) => nearRoadV(x, z, m) || nearRoadH(x, z, m);
+export const blocks = []; for (let r = 0; r < 7; r++) for (let c = 0; c < 9; c++) if (!(c > 1 && c < 6 && r > 1 && r < 5)) { const [name, kind] = ESTATES[r][c]; blocks.push({ id: r * 9 + c, name, kind, x: (XS[c] + XS[c + 1]) / 2, z: (ZS[r] + ZS[r + 1]) / 2, w: XS[c + 1] - XS[c], d: ZS[r + 1] - ZS[r] }); }
+export const blockAt = (x, z) => blocks.find(b => Math.abs(b.x - x) < b.w / 2 && Math.abs(b.z - z) < b.d / 2);
+export const DOORS = {};                                    // doors you can go through: x, z, which way they face
 export const CANAL = { x: 156.5, w: 3 };
 export const LAKE = { x: 212, z: -20, rx: 42, rz: 52 };
+export const LAKES = [LAKE, { x: -595, z: 195, rx: 52, rz: 44, b: 36 }, { x: 361, z: 590, rx: 62, rz: 54, b: 59 }, { x: 150, z: -632, rx: 34, rz: 26, b: 4 }, { x: -405, z: 0, rx: 32, rz: 26, b: 28 }, { x: 555, z: 190, rx: 34, rz: 24, b: 42 }, { x: 945, z: 560, rx: 22, rz: 15, b: 62 }];
+export const BOWL = { x: -405, z: 390, at(x, z) { const d = Math.hypot(x - this.x, z - this.z); if (d > 84 || d < 30) return 0; const a = Math.abs(Math.atan2(x - this.x, -(z - this.z))), k = Math.max(0, Math.min(1, (a - .7) / .35)); return 9 * k * Math.exp(-(((d - 58) / 14) ** 2)); } };
 export const HILL = { x: 98, z: -50, r: 30, h: 6 };
 export const POS = {
   station: [-176, 0], cows: [-182, -98], centre: [5, -50], point: [-12, 48], xscape: [98, 52], pyramid: [98, -50], pagoda: [205, -112], stadium: [85, 165], bletchley: [-70, 160], airfield: [326, 20],
   gullivers: [97, -150], windmill: [-88, -150], rose: [5, -168], buszy: [5, -132], theatre: [29, 50], trees: [200, -188], university: [325, 168], museum: [-190, -214],
+  home: [-268, 66], stony: [-595, -630], wolverton: [-405, -630], newport: [745, -630], linford: [-37, -410], bowl: [-405, 390], furzton: [-595, 252], caldecotte: [361, 522], safari: [745, 590], kingston: [745, 0], raceway: [555, -410], factory: [555, -630], crash: [940, -630], manor: [940, 390],
 };
 // Places where no random tree or house may grow: x, z, half width, half depth
 const KEEP = [[97, -150, 29, 40], [-88, -150, 22, 26], [5, -150, 30, 36], [29, 50, 15, 24], [200, -188, 26, 34], [325, 168, 40, 28], [-190, -214, 30, 26], [-70, 182, 30, 14], [98, 80, 14, 9]];
@@ -44,22 +58,29 @@ export const SNOW = { x: 98, z: 24, r: 34 };                // it always snows b
 // the rollercoaster track: goes round Gulliver's Land
 export const COASTER = new THREE.CatmullRomCurve3([[78, 2.5, -138], [78, 3, -150], [78, 9, -162], [80, 17, -174], [88, 19, -181], [96, 10, -181], [104, 5, -180], [112, 11, -180], [118, 14, -172], [116, 6, -162], [118, 3.5, -152], [117, 9, -142], [110, 12, -134], [102, 6, -133], [94, 3, -136], [88, 5, -131], [82, 3, -131]].map(p => new THREE.Vector3(...p)), true, 'centripetal');
 export const solids = [];                                   // boxes nobody can walk through: x0,x1,z0,z1,h
-export const inLake = (x, z) => (Math.abs(x - CANAL.x) < CANAL.w && !ROADS.h.some(q => Math.abs(q - z) < 11.5)) || ((x - LAKE.x) / LAKE.rx) ** 2 + ((z - LAKE.z) / LAKE.rz) ** 2 < 1;
-export const hill = (x, z) => { const d = Math.hypot(x - HILL.x, z - HILL.z) / HILL.r; return d < 1 ? HILL.h * (.5 + .5 * Math.cos(d * Math.PI)) : 0; };
-export function groundAt(x, z, y) { let g = inLake(x, z) ? -.8 : hill(x, z); for (const s of solids) if (s.h > g && y > s.h - .6 && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) g = s.h; return g; }
+// The map is cut into squares, so we only check the boxes nearby
+const GRID = 24, squares = new Map(), none = [], into = s => { for (let i = Math.floor((s.x0 - 6) / GRID); i <= Math.floor((s.x1 + 6) / GRID); i++) for (let j = Math.floor((s.z0 - 6) / GRID); j <= Math.floor((s.z1 + 6) / GRID); j++) { const k = i * 4096 + j; squares.has(k) ? squares.get(k).push(s) : squares.set(k, [s]); } };
+solids.push = function (...l) { for (const s of l) { this[this.length] = s; into(s); } return this.length; };
+export const unsolid = l => { for (const s of l) { const i = solids.indexOf(s); if (i >= 0) solids.splice(i, 1); for (const q of squares.values()) { const k = q.indexOf(s); if (k >= 0) q.splice(k, 1); } } };
+export const solidsAt = (x, z) => squares.get(Math.floor(x / GRID) * 4096 + Math.floor(z / GRID)) || none;
+export const FLOORS = [];                                   // rooms with a sloping floor: x0, x1 and at(x, z)
+const bridge = [...ROADS.h, ...OUTH.filter(([, a, b]) => a < CANAL.x && b > CANAL.x).map(q => q[0])];
+export const inLake = (x, z) => x < 2000 && ((Math.abs(x - CANAL.x) < CANAL.w && !bridge.some(q => Math.abs(q - z) < 11.5)) || LAKES.some(l => ((x - l.x) / l.rx) ** 2 + ((z - l.z) / l.rz) ** 2 < 1));
+export const hill = (x, z) => { if (x > 2000) { const f = FLOORS.find(f => x > f.x0 && x < f.x1); return f ? f.at(x, z) : 0; } const d = Math.hypot(x - HILL.x, z - HILL.z) / HILL.r; return d < 1 ? HILL.h * (.5 + .5 * Math.cos(d * Math.PI)) : x < -310 ? BOWL.at(x, z) : 0; };
+export function groundAt(x, z, y) { let g = inLake(x, z) ? -.8 : hill(x, z); for (const s of solidsAt(x, z)) if (s.h > g && y > s.h - .6 && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) g = s.h; return g; }
 export function pushOut(e, r) {                             // returns how hard it was pushed
   let hit = 0;
-  for (const s of solids) {
+  for (const s of solidsAt(e.x, e.z)) {
     if (e.y > s.h - .6 || e.x < s.x0 - r || e.x > s.x1 + r || e.z < s.z0 - r || e.z > s.z1 + r) continue;
     const cx = Math.max(s.x0, Math.min(s.x1, e.x)), cz = Math.max(s.z0, Math.min(s.z1, e.z)), dx = e.x - cx, dz = e.z - cz, d = Math.hypot(dx, dz);
     if (d >= r) continue;
     if (d > .001) { e.x = cx + dx / d * r; e.z = cz + dz / d * r; hit = Math.max(hit, r - d); }
     else { const a = [e.x - s.x0, s.x1 - e.x, e.z - s.z0, s.z1 - e.z], m = Math.min(...a), i = a.indexOf(m); if (i === 0) e.x = s.x0 - r; if (i === 1) e.x = s.x1 + r; if (i === 2) e.z = s.z0 - r; if (i === 3) e.z = s.z1 + r; hit = r; }
   }
+  if (e.x > 2000) return hit;                               // indoors
   const ox = e.x, oz = e.z; e.x = Math.max(EDGE.x0, Math.min(EDGE.x1, e.x)); e.z = Math.max(EDGE.z0, Math.min(EDGE.z1, e.z));
   return hit + Math.abs(ox - e.x) + Math.abs(oz - e.z);
 }
-
 function sign(scene, text, x, y, z, w, h, ry, bg, fg = '#fff') {
   const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w); const g = c.getContext('2d');
   g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -69,8 +90,8 @@ function sign(scene, text, x, y, z, w, h, ry, bg, fg = '#fff') {
 }
 
 export function buildWorld(scene, models) {
-  let water;
-  const flat = [], up = [], panes = [], moving = [];                                 // painted ground, and everything that stands up
+  let water, wet;
+  const farList = [], far = m => { const c = m.isInstancedMesh ? m.boundingSphere : m.geometry.boundingSphere; farList.push({ m, x: c.center.x, z: c.center.z, r: c.radius }); }, flat = [], up = [], panes = [], moving = [];                                 // painted ground, and everything that stands up
   const plane = (w, d, col, x, y, z) => flat.push(part(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), col, x, y, z));
   const disc = (r, col, x, y, z, n = 28) => flat.push(part(new THREE.CircleGeometry(r, n).rotateX(-Math.PI / 2), col, x, y, z));
   const box = (w, h, d, col, x, y, z, solid = true) => { up.push(part(new THREE.BoxGeometry(w, h, d), col, x, y + h / 2, z)); if (solid) solids.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + h }); };
@@ -83,7 +104,7 @@ export function buildWorld(scene, models) {
   const skirt = (w, d, x, z) => { plane(w + 5, d + 5, '#a9a496', x, .062, z); plane(w + 1.6, d + 1.6, '#6f6c66', x, .072, z); };
 
   // ---- ground, grid roads, roundabouts and the red paths called redways ----
-  plane(1500, 1300, COLOURS.grass, 80, 0, 30);
+  for (let x = -1600; x < 2000; x += 300) for (let z = -1600; z < 1600; z += 300) plane(300, 300, COLOURS.grass, x + 150, 0, z + 150);
   const { v, h, x0, x1, hx1, z0, z1 } = ROADS, D = z1 - z0, KERB = '#dcd8cc';
   h.forEach((z, i) => { const L = hx1[i] - x0, m = (hx1[i] + x0) / 2; for (const s of [-1, 1]) { plane(L, 3, COLOURS.redway, m, .085, z + s * 9.5); plane(L, .5, KERB, m, .12, z + s * 5.6); } plane(L, 11, COLOURS.road, m, .1, z); });
   for (const x of v) { for (const s of [-1, 1]) { plane(3, D, COLOURS.redway, x + s * 9.5, .09, (z0 + z1) / 2); if (s) plane(.5, D, KERB, x + s * 5.6, .125, (z0 + z1) / 2); } plane(11, D, COLOURS.road, x, .11, (z0 + z1) / 2); }
@@ -136,9 +157,9 @@ export function buildWorld(scene, models) {
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = COLOURS.water; g.fillRect(0, 0, 256, 256); g.lineCap = 'round';
     for (let i = 0; i < 90; i++) { const x = rnd() * 256, y = rnd() * 256, w = 8 + rnd() * 30; g.strokeStyle = i % 3 ? 'rgba(255,255,255,.22)' : 'rgba(10,70,130,.2)'; g.lineWidth = 1.5 + rnd() * 2.5; for (const q of [-256, 0, 256]) { g.beginPath(); g.moveTo(x + q, y); g.quadraticCurveTo(x + q + w / 2, y - 5, x + q + w, y); g.stroke(); } }
     water = new THREE.CanvasTexture(c); water.wrapS = water.wrapT = THREE.RepeatWrapping; water.colorSpace = THREE.SRGBColorSpace;
-    const wet = geo => { const p = geo.attributes.position, u = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { u[i * 2] = p.getX(i) / 22; u[i * 2 + 1] = p.getZ(i) / 22; } geo.setAttribute('uv', new THREE.BufferAttribute(u, 2)); const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: water })); m.receiveShadow = true; scene.add(m); };
-    wet(s.scale(LAKE.rx, 1, LAKE.rz).translate(LAKE.x, .1, LAKE.z)); const len = EDGE.z1 - EDGE.z0 + 60; plane(CANAL.w * 2 + 2.4, len, '#b9a983', CANAL.x, .06, 30); wet(new THREE.PlaneGeometry(CANAL.w * 2, len).rotateX(-Math.PI / 2).translate(CANAL.x, .075, 30));
-    for (const z of h) for (const q of [-1, 1]) { box(8.4, 1, .7, '#b4654a', CANAL.x, .1, z + q * 11.6); box(8.8, .2, 1, '#e6ddc8', CANAL.x, 1.1, z + q * 11.6, false); }
+    wet = geo => { const p = geo.attributes.position, u = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { u[i * 2] = p.getX(i) / 22; u[i * 2 + 1] = p.getZ(i) / 22; } geo.setAttribute('uv', new THREE.BufferAttribute(u, 2)); const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: water })); m.receiveShadow = true; m.geometry.computeBoundingSphere(); far(m); scene.add(m); };
+    wet(s.scale(LAKE.rx, 1, LAKE.rz).translate(LAKE.x, .1, LAKE.z)); const len = EDGE.z1 - EDGE.z0 + 60; for (let z = EDGE.z0 - 30; z < EDGE.z1 + 30; z += 120) { plane(CANAL.w * 2 + 2.4, 120, '#b9a983', CANAL.x, .06, z + 60); wet(new THREE.PlaneGeometry(CANAL.w * 2, 120).rotateX(-Math.PI / 2).translate(CANAL.x, .075, z + 60)); }
+    for (const z of bridge) for (const q of [-1, 1]) { box(8.4, 1, .7, '#b4654a', CANAL.x, .1, z + q * 11.6); box(8.8, .2, 1, '#e6ddc8', CANAL.x, 1.1, z + q * 11.6, false); }
     for (const [z, a, b] of [[-62, '#1f6f54', '#e23b2e'], [48, '#223a7a', '#ffcf1f'], [150, '#8a2338', '#f3e8d2']]) { box(3, 1, 15, a, CANAL.x + .6, 0, z); box(2.4, 1.3, 9.5, b, CANAL.x + .6, 1, z - 1); for (let k = -4; k <= 2; k += 2) box(2.5, .6, .9, '#26384a', CANAL.x + .6, 1.4, z + k - .4, false); cyl(.16, .16, 1.1, '#222', CANAL.x + .6, 2.3, z + 1.8, 8); } }
   const [gx, gz] = POS.pagoda; box(22, 1, 22, '#f4efe2', gx, 0, gz); box(16, 2, 16, '#fffdf6', gx, 0, gz); cyl(6, 6, 3, '#fffdf6', gx, 2, gz, 24); cyl(7.4, 7.4, .5, '#e8dcc0', gx, 5, gz, 24); solids.push({ x0: gx - 5.5, x1: gx + 5.5, z0: gz - 5.5, z1: gz + 5.5, h: 9 });
   up.push(part(new THREE.SphereGeometry(5.6, 24, 12, 0, 7, 0, Math.PI / 2), '#ffffff', gx, 5.5, gz)); box(2, 1.4, 2, '#d9a520', gx, 10.8, gz, false); for (let i = 0; i < 6; i++) cyl(1.3 - i * .18, 1.4 - i * .18, .35, '#d9a520', gx, 12.4 + i * .7, gz, 12); cyl(.12, .2, 6, '#d9a520', gx, 12, gz, 6);
@@ -183,9 +204,9 @@ export function buildWorld(scene, models) {
   for (const a of [-1, 1]) for (const b of [-1, 1]) { cyl(.3, .45, 21, '#cfd6de', sx + a * 43, 0, sz + b * 31, 8); box(4.4, 2.6, .5, '#fdf7dc', sx + a * 43, 20.5, sz + b * 31, false); }
   for (const x of [-18, 0, 18]) { box(13, 3.4, 6, '#5f7f63', bx + x, 0, bz + 21); up.push(part(new THREE.CylinderGeometry(.01, 4.6, 2.2, 4).rotateY(Math.PI / 4).scale(2, 1, 1), '#4c5560', bx + x, 4.5, bz + 21)); for (const q of [-4, 0, 4]) panes.push(part(new THREE.BoxGeometry(1.6, 1.2, .2), '#cfe3ea', bx + x + q, 1.9, bz + 17.9)); }
   // the railway: a train rushes past the station
-  { const len = EDGE.z1 - EDGE.z0 + 60, m = (EDGE.z1 + EDGE.z0) / 2; plane(5.4, len, '#9a9184', -219, .055, m); for (const s of [-1, 1]) box(.16, .22, len, '#7b828e', -219 + s * .8, .06, m, false); for (let z = EDGE.z0; z < EDGE.z1; z += 3) plane(2.8, .7, '#6d5a49', -219, .07, z);
+  { const len = EDGE.z1 - EDGE.z0 + 60, m = (EDGE.z1 + EDGE.z0) / 2; for (let z = EDGE.z0 - 30; z < EDGE.z1 + 30; z += 120) { plane(5.4, 120, '#9a9184', -219, .055, z + 60); for (const s of [-1, 1]) box(.16, .22, 120, '#7b828e', -219 + s * .8, .06, z + 60, false); } for (let z = EDGE.z0; z < EDGE.z1; z += 3) plane(2.8, .7, '#6d5a49', -219, .07, z);
     const train = new THREE.Group(); [0, 1, 2, 3].forEach(i => { const c = i % 3 ? '#3f4a63' : '#2f8f4e', l = [part(new THREE.BoxGeometry(2.7, 2.7, 13), c, 0, 1.9, i * 13.8), part(new THREE.BoxGeometry(2.8, .9, 11.6), '#cfeaf5', 0, 2.4, i * 13.8), part(new THREE.BoxGeometry(2.3, .4, 12.6), '#e8edf0', 0, 3.4, i * 13.8)]; if (i % 3 === 0) l.push(part(new THREE.BoxGeometry(2.72, 1.3, .3), '#ffd23f', 0, 1.3, i * 13.8 + (i ? 6.5 : -6.5))); train.add(merge(l)); }); train.position.set(-219, 0, -900); scene.add(train);
-    moving.push(t => { const q = (t % 34) / 34; train.position.z = EDGE.z1 + 260 - q * 1050; train.visible = train.position.z > EDGE.z0 - 120 && train.position.z < EDGE.z1 + 90; }); moving.train = train; }
+    moving.push(t => { const q = (t % 60) / 60; train.position.z = EDGE.z1 + 60 - q * 1800; train.visible = q < .97; }); moving.train = train; }
 
   // ---- Gulliver's Land: castle gate, big wheel, rollercoaster and trampolines ----
   { const [x, z] = POS.gullivers; plane(52, 70, '#f0d9a8', x, .05, z); for (let i = 0; i < 6; i++) plane(5, 5, i % 2 ? '#ff9fb5' : '#8fd8f5', x - 8 + i * 5, .08, z + 24);
@@ -234,39 +255,40 @@ export function buildWorld(scene, models) {
   for (const [x, z, s] of [[-139, 13, 1], [112, 13, 1], [19, -13, -1], [99, 113, 1], [-26, 13, 1], [-84, 113, 1]]) { box(4.6, .18, 1.9, '#e23b2e', x, 2.7, z, false); box(4.4, 2, .1, '#a9d8ea', x, .6, z + s * .85, false); for (const q of [-2.1, 2.1]) box(.14, 2.7, .14, '#3b4252', x + q, 0, z + s * .8, false); box(3, .15, .6, '#a8703f', x, .6, z + s * .4, false); }
 
   // ---- far-off hills all the way round ----
-  for (let i = 0; i < 46; i++) { const a = i / 46 * Math.PI * 2, d = 1 + rnd() * .22; up.push(part(new THREE.SphereGeometry(1, 14, 7, 0, 7, 0, Math.PI / 2).scale(60 + rnd() * 50, 16 + rnd() * 34, 55 + rnd() * 40), ['#6fae7a', '#7dbb84', '#639f78'][i % 3], 84 + Math.cos(a) * 440 * d, -2, -40 + Math.sin(a) * 400 * d)); }
+  for (let i = 0; i < 90; i++) { const a = i / 90 * Math.PI * 2, d = 1 + rnd() * .22; up.push(part(new THREE.SphereGeometry(1, 14, 7, 0, 7, 0, Math.PI / 2).scale(60 + rnd() * 50, 16 + rnd() * 34, 55 + rnd() * 40), ['#6fae7a', '#7dbb84', '#639f78'][i % 3], 185 + Math.cos(a) * 1330 * d, -2, -20 + Math.sin(a) * 1150 * d)); }
 
   // Sort everything into squares of the map, so the phone only draws the squares it can see
-  const CELL = 130, chunk = (list, cast, mat = WMAT) => { const m = new Map(); for (const g of list) { g.computeBoundingSphere(); const c = g.boundingSphere, k = c.radius > 160 ? 'big' : Math.round(c.center.x / CELL) + ',' + Math.round(c.center.z / CELL); m.has(k) ? m.get(k).push(g) : m.set(k, [g]); } for (const l of m.values()) { const o = merge(l, mat); o.castShadow = cast; scene.add(o); } };
+  const CELL = 130, chunk = (list, cast, mat = WMAT) => { const m = new Map(); for (const g of list) { g.computeBoundingSphere(); const c = g.boundingSphere, k = c.radius > 160 ? 'big' : Math.round(c.center.x / CELL) + ',' + Math.round(c.center.z / CELL); m.has(k) ? m.get(k).push(g) : m.set(k, [g]); } for (const [k, l] of m) { const o = merge(l, mat); o.castShadow = cast; o.geometry.computeBoundingSphere(); if (k !== 'big') far(o); scene.add(o); } };
+  const homes = [[], [], [], []], outerTrees = []; homes.n = 0; buildOuter({ scene, plane, disc, box, cyl, beam, bands, up, flat, panes, sign, moving, wet, homes, trees: outerTrees, KERB, far });
   chunk(flat, false); const addUp = () => { chunk(up, true); chunk(panes, false, GMAT); };
 
   // ---- Kenney's trees, houses and clouds, drawn in batches so phones stay quick ----
-  const clear = (x, z, m) => !KEEP.some(k => Math.abs(k[0] - x) < k[2] + m && Math.abs(k[1] - z) < k[3] + m) && !(x < -211) && !(x > 288 && Math.abs(z) < 128) && Math.abs(x - CANAL.x) > 6 + m && !ROADS.v.some(q => Math.abs(q - x) < 13 + m && z > z0 - 10 && z < z1 + 10) && !ROADS.h.some((q, i) => Math.abs(q - z) < 13 + m && x > x0 - 10 && x < hx1[i] + 10) && !solids.some(s => x > s.x0 - 3 - m && x < s.x1 + 3 + m && z > s.z0 - 3 - m && z < s.z1 + 3 + m)
+  const clear = (x, z, m) => !KEEP.some(k => Math.abs(k[0] - x) < k[2] + m && Math.abs(k[1] - z) < k[3] + m) && !(x < -211) && !(x > 288 && Math.abs(z) < 128) && Math.abs(x - CANAL.x) > 6 + m && !onRoad(x, z, 13 + m) && !ROADS.v.some(q => Math.abs(q - x) < 13 + m && z > z0 - 10 && z < z1 + 10) && !ROADS.h.some((q, i) => Math.abs(q - z) < 13 + m && x > x0 - 10 && x < hx1[i] + 10) && !solidsAt(x, z).some(s => x > s.x0 - 3 - m && x < s.x1 + 3 + m && z > s.z0 - 3 - m && z < s.z1 + 3 + m)
     && ((x - LAKE.x) / (LAKE.rx + 7)) ** 2 + ((z - LAKE.z) / (LAKE.rz + 7)) ** 2 > 1 && !(x < -145 && z > -140 && z < 45) && Math.hypot(x - HILL.x, z - HILL.z) > 25 && !(Math.abs(x - POS.pagoda[0]) < 24 && Math.abs(z - POS.pagoda[1]) < 34) && Math.hypot(x - sx, (z - sz) * 1.2) > 56 && !(Math.abs(x - bx) < 32 && z > bz - 32 && z < bz);
   function scatter(name, list, cut) {
     let src; models[name].traverse(o => { if (o.isMesh && !src) src = o; }); const geo = src.geometry.clone();
     if (cut && geo.index) { const p = geo.attributes.position, a = geo.index.array, k = []; for (let i = 0; i < a.length; i += 3) if (Math.max(p.getY(a[i]), p.getY(a[i + 1]), p.getY(a[i + 2])) > .06) k.push(a[i], a[i + 1], a[i + 2]); geo.setIndex(k); }
     let mt = src.material; if (name === 'cloud') { mt = mt.clone(); mt.emissive.set('#9fb4c4'); }
     const cells = new Map(); for (const l of list) { const k = name === 'cloud' ? 0 : Math.round(l.x / CELL) + ',' + Math.round(l.z / CELL); cells.has(k) ? cells.get(k).push(l) : cells.set(k, [l]); }
-    for (const c of cells.values()) { const m = new THREE.InstancedMesh(geo, mt, c.length), o = new THREE.Object3D(); c.forEach((l, i) => { o.position.set(l.x, l.y || 0, l.z); o.rotation.y = l.r; o.scale.setScalar(l.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = name !== 'cloud'; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); }
+    for (const c of cells.values()) { const m = new THREE.InstancedMesh(geo, mt, c.length), o = new THREE.Object3D(); c.forEach((l, i) => { o.position.set(l.x, l.y || 0, l.z); o.rotation.y = l.r; o.scale.setScalar(l.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = name !== 'cloud'; m.receiveShadow = true; m.computeBoundingSphere(); if (name !== 'cloud') far(m); scene.add(m); }
   }
-  const homes = [[], [], [], []]; let n = 0;
+  let n = 0;
   for (const [ax, az, nx, nz] of [[-112, -80, 4, 4], [-203, 75, 5, 4], [174, 60, 7, 2], [-203, 150, 5, 3], [174, 126, 7, 4]]) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const x = ax + i * 16, z = az + j * 19; if (!clear(x, z, -1)) continue; homes[n++ % 4].push({ x, z, s: 9, r: j % 2 ? 0 : Math.PI }); { const q = j % 2 ? 1 : -1; if (clear(x, z + q * 7, -3)) { up.push(part(new THREE.BoxGeometry(12, 1, .7), '#3f8f4b', x, .5, z + q * 8.2)); up.push(part(new THREE.BoxGeometry(2, .1, 4), '#cfc6b2', x, .06, z + q * 6.4)); } } solids.push({ x0: x - 4, x1: x + 4, z0: z - 4, z1: z + 4, h: 7 });
   }
   homes.forEach((l, i) => l.length && scatter('building-small-' + 'abcd'[i], l, false));
-  const trees = (count, s) => { const l = []; for (let k = 0; l.length < count && k < count * 30; k++) { const x = EDGE.x0 - 20 + rnd() * (EDGE.x1 - EDGE.x0 + 40), z = EDGE.z0 - 20 + rnd() * (EDGE.z1 - EDGE.z0 + 40); if (clear(x, z, 2)) l.push({ x, z, s: s * (.8 + rnd() * .5), r: Math.floor(rnd() * 4) * 1.571 }); } return l; };
+  const trees = (count, s) => { const l = []; for (let k = 0; l.length < count && k < count * 30; k++) { const x = CORE.x0 + rnd() * (CORE.x1 - CORE.x0), z = CORE.z0 + rnd() * (CORE.z1 - CORE.z0); if (clear(x, z, 2)) l.push({ x, z, s: s * (.8 + rnd() * .5), r: Math.floor(rnd() * 4) * 1.571 }); } return l; };
   // Milton Keynes roads are lined with trees and hedges
   const lined = []; const row = (x, z, i, vert) => { if (clear(x, z, 1.5) && !['centre', 'xscape', 'point', 'stadium', 'bletchley', 'pyramid', 'windmill', 'gullivers', 'buszy', 'theatre'].some(k => Math.abs(POS[k][0] - x) < 25 && Math.abs(POS[k][1] - z) < 62)) { lined.push({ x, z, s: 8 + rnd() * 3, r: Math.floor(rnd() * 4) * 1.571 }); if (i % 3 === 0) up.push(part(new THREE.BoxGeometry(vert ? 1.2 : 8, 1.1, vert ? 8 : 1.2), '#4b9a4f', x, .5, z)); } };
   h.forEach((z, j) => { for (let x = x0, i = 0; x < hx1[j]; x += 13, i++) for (const s of [-1, 1]) row(x, z + s * 16.5, i, false); }); v.forEach(x => { for (let z = z0, i = 0; z < z1; z += 13, i++) for (const s of [-1, 1]) row(x + s * 16.5, z, i, true); });
-  scatter('grass-trees-tall', lined, true); scatter('grass-trees', trees(170, 8), true); scatter('grass-trees-tall', trees(150, 10), true);
+  scatter('grass-trees-tall', lined, true); scatter('grass-trees-tall', outerTrees.filter((_, i) => i % 2), true); scatter('grass-trees', outerTrees.filter((_, i) => !(i % 2)), true); scatter('grass-trees', trees(170, 8), true); scatter('grass-trees-tall', trees(150, 10), true);
   const tuft = [], tg = mergeGeometries([0, 1, 2].map(k => part(new THREE.ConeGeometry(.09, .75, 3), k ? '#5fb653' : '#8fdd6c', (k - 1) * .2, .34, k % 2 * .14, 0, 0, (k - 1) * -.3))), bloom = mergeGeometries([part(new THREE.CylinderGeometry(.03, .03, .5, 3), '#4b9a4f', 0, .25, 0), part(new THREE.SphereGeometry(.15, 6, 4), '#ffffff', 0, .55, 0), part(new THREE.SphereGeometry(.07, 5, 4), '#ffd23f', 0, .66, 0)]);
-  for (const [g, n] of [[tg, 1700], [bloom, 480]]) { const cells = new Map(); for (let i = 0; i < n; i++) { const x = EDGE.x0 + rnd() * (EDGE.x1 - EDGE.x0), z = EDGE.z0 + rnd() * (EDGE.z1 - EDGE.z0); if (!clear(x, z, -1)) continue; const k = Math.round(x / 70) + ',' + Math.round(z / 70); (cells.get(k) || cells.set(k, []).get(k)).push([x, z]); } for (const l of cells.values()) { const m = new THREE.InstancedMesh(g, VMAT, l.length), o = new THREE.Object3D(); l.forEach(([x, z], i) => { o.position.set(x, 0, z); o.rotation.y = rnd() * 6; o.scale.setScalar(.9 + rnd() * .9); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.computeBoundingSphere(); tuft.push(m); scene.add(m); } }
+  for (const [g, n] of [[tg, 1700], [bloom, 480]]) { const cells = new Map(); for (let i = 0; i < n; i++) { const x = CORE.x0 + rnd() * (CORE.x1 - CORE.x0), z = CORE.z0 + rnd() * (CORE.z1 - CORE.z0); if (!clear(x, z, -1)) continue; const k = Math.round(x / 70) + ',' + Math.round(z / 70); (cells.get(k) || cells.set(k, []).get(k)).push([x, z]); } for (const l of cells.values()) { const m = new THREE.InstancedMesh(g, VMAT, l.length), o = new THREE.Object3D(); l.forEach(([x, z], i) => { o.position.set(x, 0, z); o.rotation.y = rnd() * 6; o.scale.setScalar(.9 + rnd() * .9); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.computeBoundingSphere(); tuft.push(m); scene.add(m); } }
   addUp();
   const puffy = mergeGeometries([[0, 0, 0, 7], [7, -1, 1, 5], [-7.5, -1, 0, 5.4], [3, 2.6, -1, 5], [-3, 1.6, 2, 5.2], [12, -2, 0, 3.2], [-12.5, -2, 0, 3.4]].map(([x, y, z, r]) => part(new THREE.SphereGeometry(r, 12, 8).scale(1, .72, .9), '#ffffff', x, y, z))), sky3 = new THREE.InstancedMesh(puffy, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#a9bccb', fog: false }), 26), co = new THREE.Object3D(); for (let i = 0; i < 26; i++) { const a = rnd() * 6.28, d = 60 + rnd() * 380; co.position.set(80 + Math.cos(a) * d, 88 + rnd() * 34, 20 + Math.sin(a) * d * .8); co.rotation.y = rnd() * 6; co.scale.setScalar(.8 + rnd() * 1.1); co.updateMatrix(); sky3.setMatrixAt(i, co.matrix); } sky3.frustumCulled = false; scene.add(sky3);
   // ---- sky that fades from deep blue to pale at the horizon ----
   const sky = new THREE.Mesh(new THREE.SphereGeometry(640, 24, 14), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new THREE.Color('#3f9fe8') }, b: { value: new THREE.Color(COLOURS.sky) }, s: { value: new THREE.Vector3(-26, 40, 24).normalize() } }, vertexShader: 'varying vec3 d; void main() { d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 a, b, s; varying vec3 d; void main() { vec3 q = normalize(d); float k = max(0., dot(q, s)); vec3 c = mix(b, a, smoothstep(.0, .6, q.y)) + vec3(1., .85, .55) * (pow(k, 350.) * 1.4 + pow(k, 12.) * .22); gl_FragColor = vec4(c, 1.);\n#include <colorspace_fragment>\n}' })); sky.renderOrder = -1; sky.frustumCulled = false; scene.add(sky);
-  return { glow, water, sky, tuft, moving, cloud: sky3.material };
+  return { glow, water, sky, tuft, moving, cloud: sky3.material, clouds: sky3, farList };
 }
 
 // ---- Loops for the traffic. Cars keep to the left and go round the roundabouts, like real Milton Keynes ----

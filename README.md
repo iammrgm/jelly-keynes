@@ -1,6 +1,6 @@
 # Jelly Keynes
 
-A silly 3D game for phones, set in a toy-sized Milton Keynes. Eighteen missions, three giant bosses, six mini-games, ten weapons, pets, golden cows to find, a jelly cake you can drive, a UFO, and fighter jets with mega lasers.
+A silly 3D game for phones, set in a toy-sized Milton Keynes. Twenty-six missions, six giant bosses, six mini-games, 23 buildings to go inside, a house to decorate, four jobs, 42 stickers, ten weapons, pets, golden cows to find, a jelly cake you can drive, a UFO, and fighter jets with mega lasers.
 
 Made by Hannah and Thomas.
 
@@ -9,6 +9,14 @@ Made by Hannah and Thomas.
 1. Open the game's web address in Safari.
 2. Tap Share, then "Add to Home Screen".
 3. Open it from the new icon. After the first time, it also works without internet.
+
+## Play on a Meta Quest
+
+1. Open the game's web address in the Quest browser.
+2. Tap "Play in VR".
+3. Left stick walks and drives, right stick turns, and the right trigger fires. A jumps, B opens doors and gets in cars, X changes weapon, and Y pauses. Squeeze the right grip for the map and the left grip to wave.
+
+To play with friends on phones, type in the game code before you tap "Play in VR".
 
 ## Play together
 
@@ -26,7 +34,7 @@ Names, colours, weapons, vehicles, hats and places are all in `settings.js`. You
 
 ## Free things used
 
-- 3D models by [Kenney](https://kenney.nl), licence CC0.
+- 3D models by [Kenney](https://kenney.nl) and [Kay Lousberg](https://kaylousberg.com), licence CC0.
 - [Three.js](https://threejs.org), MIT licence (see `lib/LICENSE.txt`).
 - [PeerJS](https://peerjs.com), MIT licence (see `lib/PEERJS-LICENSE.txt`).
 
