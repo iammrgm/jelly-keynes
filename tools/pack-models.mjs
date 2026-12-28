@@ -1,0 +1,3 @@
+// Packs the .glb models into one script, because shared pages do not hand out .glb files. Run from the main folder: node tools/pack-models.mjs
+import fs from 'fs'; const o = {}; for (const k of fs.readdirSync('tools/models-src')) for (const f of fs.readdirSync('tools/models-src/' + k)) if (f.endsWith('.glb')) o[f.slice(0, -4)] = { kit: k, data: fs.readFileSync(`tools/models-src/${k}/${f}`).toString('base64') };
+fs.writeFileSync('models.js', '// Free 3D models by Kenney (kenney.nl), licence CC0. Made by pack-models.mjs.\nexport const MODELS = {\n' + Object.entries(o).map(([n, m]) => `  '${n}': { kit: '${m.kit}', data: '${m.data}' },`).join('\n') + '\n};\n'); console.log(Object.keys(o));

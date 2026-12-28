@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jelly Keynes</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Jelly Keynes">
+<meta name="claude:search" content="A silly 3D open-town game for phones, set in a toy-sized Milton Keynes. Play a wobbly person, splat green aliens with a jelly cannon, fart cushion bomb and other daft weapons, and drive a bus, a jelly cake, a laser rocket racer and a UFO. A wobbly physics sandbox with a guided story of twelve missions, ending with fighter jets, mega lasers and an alien mothership.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#9adcf7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;900&display=swap">
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+<style>
+:root { --ink:#1f2540; --jelly:#f0364f; --sun:#ffd23f; --alien:#3fae3a; --disp:'Lilita One',Impact,system-ui,sans-serif; --t:env(safe-area-inset-top,0px); --b:env(safe-area-inset-bottom,0px); --l:env(safe-area-inset-left,0px); --r:env(safe-area-inset-right,0px); }
+* { box-sizing:border-box; min-width:0; -webkit-tap-highlight-color:transparent; } [hidden] { display:none !important; } html,body { height:100%; }
+body { margin:0; position:fixed; inset:0; overflow:hidden; background:#9adcf7; color:var(--ink); font:700 16px/1.35 Nunito,system-ui,sans-serif; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; overscroll-behavior:none; touch-action:none; }
+#cv { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+button { font:inherit; color:inherit; cursor:pointer; touch-action:manipulation; } button:focus-visible,input:focus-visible { outline:3px solid var(--ink); outline-offset:2px; }
+.out { -webkit-text-stroke:5px var(--ink); paint-order:stroke fill; color:#fff; font-family:var(--disp); font-weight:400; }
+.sheet { position:absolute; left:0; right:0; bottom:0; margin:auto; max-width:560px; max-height:calc(100% - var(--t) - 8px); overflow:auto; touch-action:pan-y; background:#fff; border-radius:26px 26px 0 0; padding:18px 18px calc(16px + var(--b)); display:grid; gap:12px; }
+h1,h2 { font:400 36px/1 var(--disp); margin:0; color:var(--jelly); } #title { position:absolute; top:calc(16px + var(--t)); left:12px; right:12px; text-align:center; font-size:clamp(44px,14vw,80px); color:#fff; font-family:var(--disp); -webkit-text-stroke:9px var(--jelly); paint-order:stroke fill; pointer-events:none; }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; } .row b { width:52px; }
+.sw { width:44px; height:44px; border-radius:50%; border:4px solid #fff; box-shadow:0 0 0 2px #cfd5e6; } .sw[aria-pressed=true] { box-shadow:0 0 0 4px var(--ink); }
+.hat { border:0; border-radius:14px; background:#eceffa; min-height:44px; padding:6px 13px; font-size:15px; } .hat[aria-pressed=true] { background:var(--ink); color:#fff; }
+.go { border:0; border-radius:18px; background:var(--sun); font:400 28px/1 var(--disp); padding:16px; width:100%; box-shadow:0 5px 0 #c98f00; } .go:active { transform:translateY(4px); box-shadow:0 1px 0 #c98f00; }
+.alt { border:0; border-radius:14px; background:#eceffa; min-height:48px; padding:8px 14px; width:100%; } label { display:flex; gap:10px; align-items:center; min-height:44px; } input { width:26px; height:26px; accent-color:var(--jelly); flex:none; } p { margin:0; }
+#hud { position:absolute; inset:0; pointer-events:none; } #hud > * { position:absolute; } #hud button { pointer-events:auto; }
+#goal { top:calc(10px + var(--t)); left:calc(12px + var(--l)); max-width:min(56vw,330px); background:#fff; border-radius:16px; padding:9px 13px; font-size:15px; line-height:1.25; } #goal b { display:block; font:400 19px/1.1 var(--disp); color:var(--jelly); }
+#coins { left:calc(14px + var(--l)); top:calc(98px + var(--t)); font-size:25px; color:var(--sun); }
+#map { top:calc(10px + var(--t)); right:calc(12px + var(--r)); width:128px; height:96px; border-radius:14px; border:3px solid #fff; }
+#tools { top:calc(112px + var(--t)); right:calc(12px + var(--r)); display:flex; gap:6px; } #tools button { background:var(--ink); color:#fff; border:0; border-radius:22px; min-height:40px; padding:0 13px; font:900 13px Nunito,sans-serif; }
+#msg { top:27%; left:14px; right:14px; text-align:center; font-size:clamp(30px,9vw,60px); line-height:1.05; -webkit-text-stroke-width:8px; } #sub { top:calc(27% + clamp(38px,11vw,72px)); left:20px; right:20px; text-align:center; font-size:20px; }
+#stick { left:calc(22px + var(--l)); bottom:calc(30px + var(--b)); width:128px; height:128px; border-radius:50%; border:5px solid rgba(255,255,255,.85); background:rgba(31,37,64,.28); } #stick i { position:absolute; left:50%; top:50%; width:58px; height:58px; margin:-29px; border-radius:50%; background:#fff; }
+.pb { border-radius:50%; border:4px solid #fff; color:#fff; font:400 17px/1 var(--disp); padding:0; touch-action:none; background:rgba(31,37,64,.6); width:76px; height:76px; } .pb.down { transform:scale(.92); }
+#bF { right:calc(16px + var(--r)); bottom:calc(26px + var(--b)); width:104px; height:104px; font-size:23px; background:var(--jelly); } #bJ { right:calc(130px + var(--r)); bottom:calc(20px + var(--b)); } #bW { right:calc(18px + var(--r)); bottom:calc(142px + var(--b)); height:60px; width:auto; min-width:104px; max-width:150px; border-radius:22px; padding:0 12px; font-size:16px; }
+#bE { right:calc(128px + var(--r)); bottom:calc(106px + var(--b)); width:auto; height:60px; border-radius:22px; padding:0 14px; background:var(--alien); }
+#talk { position:absolute; left:0; right:0; bottom:calc(18px + var(--b)); margin:auto; width:min(94%,560px); background:#fff; border-radius:24px; padding:14px 16px 14px 104px; min-height:132px; display:grid; gap:8px; align-content:space-between; } #talk svg { position:absolute; left:10px; bottom:12px; width:86px; height:100px; } #talk h2 { font-size:20px; } #talk p { font-size:17px; } #talk .row { justify-content:space-between; } #talk .go { width:auto; padding:11px 26px; font-size:22px; } #talk .alt { width:auto; min-height:44px; }
+#chapter { position:absolute; top:calc(16% + var(--t)); left:16px; right:16px; text-align:center; pointer-events:none; } #chapter b { display:block; font:400 clamp(36px,10vw,68px)/1 var(--disp); } #chapter span { font-size:22px; }
+#arms { position:absolute; right:calc(12px + var(--r)); bottom:calc(212px + var(--b)); width:min(320px,88vw); background:#fff; border-radius:20px; padding:10px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; } #arms button { border:4px solid transparent; border-radius:14px; min-height:58px; color:#fff; font:400 15px/1.05 var(--disp); padding:4px; } #arms button[aria-pressed=true] { border-color:var(--ink); } #arms button:disabled { background:#d9dded !important; color:#7a809a; }
+#bar { top:calc(150px + var(--t)); left:0; right:0; margin:auto; width:min(70vw,420px); height:26px; border-radius:14px; border:4px solid var(--ink); background:#fff; overflow:hidden; } #bar i { display:block; height:100%; background:var(--jelly); } #bar span { position:absolute; inset:0; text-align:center; font:400 14px/18px var(--disp); }
+#replay { display:grid; gap:6px; } #replay button { border:0; border-radius:12px; background:#eceffa; min-height:44px; padding:6px 12px; text-align:left; } #replay button:disabled { opacity:.45; }
+#load { position:absolute; inset:0; display:grid; place-content:center; text-align:center; background:#9adcf7; font:400 30px/1.2 var(--disp); padding:24px; }
+@media (orientation:landscape) and (max-height:560px) { #arms { bottom:calc(16px + var(--b)); right:calc(150px + var(--r)); width:380px; } #arms button { min-height:48px; } #bar { top:calc(12px + var(--t)); width:200px; } #talk { min-height:112px; bottom:calc(10px + var(--b)); } #chapter { top:10%; } .sheet { left:auto; top:0; margin:0; width:min(56%,470px); max-height:none; border-radius:26px 0 0 26px; padding:12px calc(16px + var(--r)) 12px 18px; align-content:center; gap:7px; } #title { right:57%; font-size:clamp(34px,7vw,60px); } #msg { top:20%; font-size:40px; } #sub { top:calc(20% + 48px); } .go { padding:11px; } #bE { bottom:calc(106px + var(--b)); } .row b { display:none; } }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<h1 id="title" hidden></h1>
+<section class="sheet" id="menu" hidden>
+  <div class="row"><b>Skin</b><span class="row" id="skins"></span></div><div class="row"><b>Shirt</b><span class="row" id="shirts"></span></div><div class="row" id="hats"></div>
+  <label><input type="checkbox" id="fight"> Aliens throw slime back</label>
+  <button class="go" id="play" type="button">Play!</button>
+</section>
+<div id="hud" hidden>
+  <div id="goal"><b id="gt"></b><span id="gd"></span></div><div id="coins" class="out"></div><canvas id="map" width="256" height="192"></canvas>
+  <div id="tools"><button id="snd" type="button">Sound on</button><button id="pau" type="button">Pause</button></div>
+  <div id="msg" class="out" role="status"></div><div id="sub" class="out"></div>
+  <div id="stick"><i id="knob"></i></div>
+  <div id="bar" hidden><i></i><span></span></div><div id="arms" hidden></div><button class="pb" id="bE" type="button" hidden>Get in</button><button class="pb" id="bW" type="button" aria-label="Change weapon"></button><button class="pb" id="bJ" type="button">JUMP</button><button class="pb" id="bF" type="button">FIRE</button>
+</div>
+<section class="sheet" id="paused" hidden><h2>Paused</h2><p>Left side: move. Drag the right side: look around. Tap the weapon's name to pick another. Walk up to a vehicle to get in. In a jet, hold UP to climb and let go of the stick to land.</p><button class="go" id="resume" type="button">Keep playing</button><button class="alt" id="quit" type="button">Change clothes</button><p>Play a mission again</p><div id="replay"></div></section>
+<section class="sheet" id="won" hidden><h2>Hero of Milton Keynes!</h2><p id="wonText"></p><button class="go" id="carry" type="button">Keep causing chaos</button></section>
+<div id="chapter" class="out" hidden><b></b><span></span></div>
+<section id="talk" hidden><svg viewBox="0 0 86 100" aria-hidden="true"><path d="M14 30Q2 14 10 8q10 4 14 18M72 30Q84 14 76 8q-10 4-14 18" fill="#fff4dc" stroke="#1f2540" stroke-width="3"/><path d="M4 40l16-6v14zM82 40l-16-6v14z" fill="#23232b"/><rect x="17" y="22" width="52" height="68" rx="16" fill="#f7f4ec" stroke="#1f2540" stroke-width="3"/><path d="M18 38q0-15 16-15l9 0q-2 26-25 30z" fill="#23232b"/><rect x="13" y="66" width="60" height="28" rx="13" fill="#e9a5a0" stroke="#1f2540" stroke-width="3"/><circle cx="32" cy="50" r="8" fill="#fff"/><circle cx="55" cy="50" r="8" fill="#fff" stroke="#1f2540" stroke-width="2"/><circle cx="34" cy="51" r="4" fill="#1f2540"/><circle cx="53" cy="51" r="4" fill="#1f2540"/><circle cx="32" cy="78" r="3" fill="#7a3a3a"/><circle cx="54" cy="78" r="3" fill="#7a3a3a"/></svg><h2>Connie the Concrete Cow</h2><p id="line"></p><div class="row"><button class="alt" id="skip" type="button">Skip</button><button class="go" id="next" type="button">Next</button></div></section>
+<div id="load">Setting the jelly</div>
+<script>
+addEventListener('error', e => { const l = document.getElementById('load'); if (l && !l.hidden) l.textContent = 'The game could not start on this device: ' + (e.message || 'a file did not load'); });
+</script>
+<script type="module" src="./game.js"></script>
+<script>if ('serviceWorker' in navigator && /^http/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+</body>
+</html>
